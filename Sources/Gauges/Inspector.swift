@@ -1,0 +1,554 @@
+import SwiftUI
+
+struct Trace: View {
+  let frames: [Reading], recipe: Recipe, cursor: Date?, color: Color, skin: InstrumentTheme
+  var scrub: (Date) -> Void
+  var body: some View {
+    GeometryReader { geo in
+      Canvas { ctx, size in
+        let vals = frames.map(recipe.value)
+        let ceiling = recipe.sensor.percent ? 100 : max(1, vals.compactMap { $0 }.max() ?? 1)
+        let w = size.width - 7
+        let h = size.height - 9
+        let start = frames.first?.date.timeIntervalSince1970 ?? 0
+        let duration = max(1, (frames.last?.date.timeIntervalSince1970 ?? start) - start)
+        skin.drawGrid(ctx, size)
+        var line = Path()
+        var fill = Path()
+        var previous: Reading?
+        var endX: CGFloat?
+        func completeArea() {
+          if let endX {
+            fill.addLine(to: CGPoint(x: endX, y: 4 + h))
+            fill.closeSubpath()
+          }
+        }
+        for (r, v) in zip(frames, vals) {
+          guard let v else {
+            completeArea()
+            previous = nil
+            endX = nil
+            continue
+          }
+          let x = 3 + w * (r.date.timeIntervalSince1970 - start) / duration
+          let y = 4 + h * (1 - min(1, max(0, v / ceiling)))
+          let pt = CGPoint(x: x, y: y)
+          if previous == nil || r.session != previous?.session
+            || r.date.timeIntervalSince(previous!.date) > 9
+          {
+            completeArea()
+            line.move(to: pt)
+            fill.move(to: CGPoint(x: x, y: 4 + h))
+            fill.addLine(to: pt)
+          } else {
+            line.addLine(to: pt)
+            fill.addLine(to: pt)
+          }
+          if recipe.chart == "bars" {
+            ctx.fill(Path(CGRect(x: x - 1, y: y, width: 2, height: 4 + h - y)), with: .color(color))
+          }
+          previous = r
+          endX = x
+        }
+        completeArea()
+        if recipe.chart == "area" { ctx.fill(fill, with: .color(color.opacity(0.16))) }
+        if recipe.chart != "bars" {
+          ctx.stroke(line, with: .color(color), lineWidth: skin.name == "Graphite" ? 2.8 : 1.65)
+        }
+        if let target = cursor ?? frames.last?.date,
+          let i = frames.lastIndex(where: { $0.date <= target }), let v = vals[i]
+        {
+          let x = 3 + w * (frames[i].date.timeIntervalSince1970 - start) / duration
+          let y = 4 + h * (1 - min(1, max(0, v / ceiling)))
+          var mark = Path()
+          mark.move(to: CGPoint(x: x, y: 4))
+          mark.addLine(to: CGPoint(x: x, y: 4 + h))
+          ctx.stroke(
+            mark, with: .color(.secondary), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+          ctx.fill(
+            Path(ellipseIn: CGRect(x: x - 2.6, y: y - 2.6, width: 5.2, height: 5.2)),
+            with: .color(color))
+        }
+      }.contentShape(Rectangle()).gesture(
+        DragGesture(minimumDistance: 0).onChanged { event in
+          guard let first = frames.first, let last = frames.last else { return }
+          let f = min(1, max(0, (event.location.x - 3) / max(1, geo.size.width - 7)))
+          let t = first.date.addingTimeInterval(last.date.timeIntervalSince(first.date) * f)
+          if let frame = frames.min(by: {
+            abs($0.date.timeIntervalSince(t)) < abs($1.date.timeIntervalSince(t))
+          }) {
+            scrub(frame.date)
+          }
+        })
+    }.accessibilityLabel(recipe.title + " history")
+  }
+}
+
+struct Dial: View {
+  let value: Double, color: Color
+  var body: some View {
+    Canvas { ctx, s in
+      let c = CGPoint(x: s.width / 2, y: s.height * 0.58)
+      let r = min(s.width * 0.46, s.height * 0.54)
+      func point(_ angle: Double, _ radius: Double) -> CGPoint {
+        let a = (145 + 250 * angle / 100) * Double.pi / 180
+        return CGPoint(x: c.x + radius * cos(a), y: c.y + radius * sin(a))
+      }
+      for i in 0...32 {
+        let v = Double(i) * 100 / 32
+        var p = Path()
+        p.move(to: point(v, r - (i % 4 == 0 ? 5 : 2)))
+        p.addLine(to: point(v, r))
+        ctx.stroke(p, with: .color(v <= value ? color : .secondary.opacity(0.55)), lineWidth: 1)
+      }
+      var needle = Path()
+      needle.move(to: c)
+      needle.addLine(to: point(value, r - 4))
+      ctx.stroke(needle, with: .color(color), lineWidth: 1.8)
+      ctx.fill(
+        Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(color))
+    }.frame(width: 53, height: 42).accessibilityHidden(true)
+  }
+}
+
+struct Inspector: View {
+  @Environment(\.colorScheme) private var scheme
+  private var skin: InstrumentTheme { InstrumentTheme(model.palette, dark: scheme == .dark) }
+  @ObservedObject var model: Model
+  let settings: () -> Void, quit: () -> Void
+  @State private var draft: Recipe?
+  @State private var editID: String?
+  @State private var editing = false
+  @State private var source = ""
+  @State private var problem = ""
+  @State private var wish = ""
+  @State private var suggesting = false
+  @State private var highlighted = 0
+  @State private var candidates = [Suggestion]()
+  @State private var generating = false
+  @State private var filePreview: [String: Double] = [:]
+  private var current: SavedGauge? { model.recipes.first { $0.id == model.view } }
+  private var choices: [Suggestion] {
+    Array(candidates.lazy.filter { $0.matches(wish) }.prefix(5))
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Image(systemName: "gauge.with.dots.needle.50percent").foregroundStyle(skin.trace)
+        Text("GaugeMage").font(skin.heading)
+        Spacer()
+        Text(
+          "\(ProcessInfo.processInfo.processorCount) cores · "
+            + String(
+              format: "%.0f GiB", Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824)
+        ).font(.caption).foregroundStyle(skin.muted)
+        Button(action: settings) { Image(systemName: "gearshape") }.help("Settings")
+          .accessibilityLabel("Settings")
+        Menu {
+          Button("Settings…", action: settings).keyboardShortcut(",")
+          Button("Quit GaugeMage", action: quit)
+        } label: {
+          Image(systemName: "ellipsis.circle")
+        }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("GaugeMage menu")
+      }
+      let finding = model.finding
+      VStack(alignment: .leading, spacing: 3) {
+        Text(finding.0).font(skin.heading)
+        Text(finding.1).font(.caption).foregroundStyle(skin.muted)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(
+        skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+      HStack(spacing: 4) {
+        ForEach(["Overview", "CPU", "Network", "Memory"], id: \.self) { name in
+          Button(name) { navigate(name) }.buttonStyle(.bordered).tint(
+            model.view == name && draft == nil ? skin.trace : nil)
+        }
+        Spacer()
+        if !model.recipes.isEmpty {
+          Menu("Gauges") {
+            ForEach(model.recipes) { g in Button(g.recipe.title) { navigate(g.id) } }
+          }.fixedSize()
+        }
+      }.controlSize(.small)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 8) {
+          if let r = model.selected {
+            if let recipe = draft ?? current?.recipe {
+              chart(recipe, r)
+              if recipe.sensor == .fileValue {
+                info(
+                  "File",
+                  recipe.file.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Choose a file")
+                if draft != nil, !filePreview.isEmpty {
+                  Picker(
+                    "Numeric field",
+                    selection: Binding(get: { draft?.field ?? "" }, set: { draft?.field = $0 })
+                  ) { ForEach(filePreview.keys.sorted(), id: \.self) { Text($0) } }
+                  info("File preview", recipe.display(filePreview[recipe.field ?? ""]))
+                }
+              }
+              if recipe.sensor == .processCPU {
+                info("Processes", recipe.processes.joined(separator: ", "))
+              }
+              info("Source", recipe.sensor.rawValue + " · recorded local samples")
+              if editing {
+                TextEditor(text: $source).font(.system(size: 11, design: .monospaced)).frame(
+                  height: 110)
+                Button("Apply recipe") {
+                  do {
+                    let v = try JSONDecoder().decode(Recipe.self, from: Data(source.utf8))
+                    try v.validate()
+                    draft = v
+                    editing = false
+                    problem = ""
+                  } catch { problem = error.localizedDescription }
+                }
+              }
+              HStack {
+                Button("Edit recipe") {
+                  editID = draft == nil ? current?.id : editID
+                  draft = recipe
+                  source = recipe.json
+                  editing.toggle()
+                }
+                if draft != nil {
+                  Button("Discard") {
+                    draft = nil
+                    editing = false
+                    problem = ""
+                  }
+                  Spacer()
+                  Button("Keep gauge") {
+                    do {
+                      let key = try model.save(recipe, id: editID)
+                      navigate(key)
+                    } catch { problem = error.localizedDescription }
+                  }.buttonStyle(.borderedProminent)
+                } else if let id = current?.id {
+                  Spacer()
+                  Button("Remove gauge") {
+                    do { try model.remove(id) } catch { problem = error.localizedDescription }
+                  }
+                }
+              }
+            } else {
+              if model.view == "Overview" {
+                systemRows(r)
+                Divider()
+              }
+              switch model.view {
+              case "Network": network(r)
+              case "Memory": memory(r)
+              default: cpu(r)
+              }
+            }
+          } else {
+            ProgressView("Waiting for the recorder…").frame(maxWidth: .infinity).padding()
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }
+      if !problem.isEmpty || model.issue != nil {
+        Text(problem.isEmpty ? model.issue ?? "" : problem).font(.caption).foregroundStyle(.orange)
+          .textSelection(.enabled)
+      }
+      Divider()
+      if suggesting && !choices.isEmpty {
+        VStack(alignment: .leading, spacing: 1) {
+          ForEach(Array(choices.enumerated()), id: \.element.id) { i, item in
+            Button {
+              preview(item.recipe)
+            } label: {
+              HStack {
+                Image(systemName: "waveform.path.ecg").foregroundStyle(skin.muted)
+                Text(item.text)
+                Spacer()
+                if i == highlighted { Image(systemName: "return").foregroundStyle(skin.muted) }
+              }.padding(.horizontal, 6).padding(.vertical, 3).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).background(
+              i == highlighted ? skin.trace.opacity(0.16) : .clear,
+              in: RoundedRectangle(cornerRadius: 4))
+          }
+        }.font(.system(size: 12))
+      }
+      HStack {
+        Image(systemName: "wand.and.stars").foregroundStyle(skin.trace)
+        WishField(
+          text: $wish, ink: skin.ink, activate: refreshSuggestions,
+          move: { step in
+            guard suggesting, !choices.isEmpty else { return false }
+            highlighted = max(0, min(choices.count - 1, highlighted + step))
+            return true
+          }, submit: { submit() },
+          dismiss: {
+            guard suggesting else { return false }
+            suggesting = false
+            return true
+          }
+        ).frame(height: 20)
+        if generating {
+          ProgressView().controlSize(.small)
+        } else {
+          Button {
+            submit(exact: true)
+          } label: {
+            Image(systemName: "arrow.turn.down.left")
+          }.help("Submit wish").accessibilityLabel("Submit wish")
+        }
+      }.padding(7).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+      HStack {
+        Text(model.stale ? "Recorder overdue" : "Local recorder").foregroundStyle(
+          model.stale ? Color.orange : .secondary)
+        Spacer()
+        Text("2 s sampling · 15 min view · 24 h journal")
+      }.font(.caption2)
+    }.font(.system(size: 12, design: skin.name == "Phosphor" ? .monospaced : .default)).buttonStyle(
+      .borderless
+    ).padding(12).frame(width: 545, height: 610).foregroundStyle(skin.ink).background(skin.paper)
+      .tint(skin.trace)
+      .onExitCommand {
+        if suggesting {
+          suggesting = false
+        }
+      }
+      .onChange(of: model.view) { _, _ in
+        suggesting = false
+        draft = nil
+        editing = false
+        problem = ""
+      }
+  }
+  private func navigate(_ key: String) {
+    model.view = key
+    draft = nil
+    editID = nil
+    editing = false
+    problem = ""
+    suggesting = false
+  }
+  private func refreshSuggestions() {
+    candidates = Wishes.suggestions(
+      view: model.view, process: model.selected?.processes.first?.name, query: "",
+      names: Array(Set((model.selected?.processes ?? []).map(\.name))).sorted())
+    highlighted = 0
+    suggesting = true
+  }
+  private func preview(_ requested: Recipe) {
+    var recipe = requested
+    if recipe.sensor == .fileValue {
+      let panel = NSOpenPanel()
+      panel.title = "Choose a local JSON measurement"
+      panel.canChooseDirectories = false
+      panel.allowsMultipleSelection = false
+      NotificationCenter.default.post(name: .gaugeFilePicker, object: true)
+      defer { NotificationCenter.default.post(name: .gaugeFilePicker, object: false) }
+      guard panel.runModal() == .OK, let path = panel.url?.path else { return }
+      suggesting = false
+      generating = true
+      Task {
+        do {
+          let numbers = try await Task.detached(priority: .utility) {
+            try JSONReading.fields(JSONReading.lastObject(path))
+          }.value
+          guard let first = numbers.keys.sorted().first else {
+            throw Failure("This file has no numeric fields.")
+          }
+          recipe.file = path
+          recipe.field = recipe.field.flatMap { numbers[$0] != nil ? $0 : nil } ?? first
+          filePreview = numbers
+          draft = recipe
+          editID = nil
+          wish = ""
+          editing = false
+          problem = ""
+        } catch { problem = error.localizedDescription }
+        generating = false
+      }
+      return
+    }
+    filePreview = [:]
+    draft = recipe
+    editID = nil
+    wish = ""
+    suggesting = false
+    editing = false
+    problem = ""
+  }
+  private func submit(exact: Bool = false) {
+    guard !generating else { return }
+    if !exact && suggesting && choices.indices.contains(highlighted) {
+      preview(choices[highlighted].recipe)
+      return
+    }
+    let request = wish.trimmingCharacters(in: .whitespacesAndNewlines)
+    if request.isEmpty {
+      refreshSuggestions()
+      return
+    }
+    if let local = candidates.first(where: {
+      $0.text.caseInsensitiveCompare(request) == .orderedSame
+    }) {
+      preview(local.recipe)
+      return
+    }
+    generating = true
+    suggesting = false
+    problem = ""
+    let provider = model.provider
+    Task {
+      do {
+        let recipe = try await Task.detached(priority: .utility) {
+          try Wishes.providerRecipe(request, provider: provider)
+        }.value
+        preview(recipe)
+      } catch { problem = error.localizedDescription }
+      generating = false
+    }
+  }
+  private func info(_ name: String, _ value: String) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+      Text(name).foregroundStyle(skin.muted)
+      Spacer()
+      Text(value).monospacedDigit().lineLimit(2)
+    }
+  }
+  @ViewBuilder private func chart(_ recipe: Recipe, _ r: Reading) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Text(recipe.title).bold()
+        Spacer()
+        Button(model.selection == nil ? "Live" : "Return to live") { model.selection = nil }
+          .foregroundStyle(skin.trace)
+      }
+      HStack {
+        if recipe.sensor.percent, let amount = recipe.value(r) {
+          if skin.name == "Ember" {
+            EmberMeter(value: amount)
+          } else if skin.name == "Phosphor" {
+            Dial(value: amount, color: skin.trace)
+          }
+        }
+        Text(recipe.display(recipe.value(r))).font(
+          .system(
+            size: skin.name == "Graphite" ? 36 : 25,
+            weight: skin.name == "Graphite" ? .black : .medium, design: skin.design)
+        )
+        .monospacedDigit().fixedSize()
+        .padding(.horizontal, skin.name == "Graphite" ? 6 : 0)
+        .foregroundStyle(skin.name == "Graphite" ? skin.paper : skin.ink)
+        .background(skin.name == "Graphite" ? skin.ink : .clear)
+        Trace(
+          frames: model.history, recipe: recipe, cursor: model.selection, color: skin.trace,
+          skin: skin
+        ) {
+          model.selection = $0
+        }.frame(height: 54)
+      }
+      HStack {
+        Text(model.history.first.map { timeFormat.string(from: $0.date) } ?? "")
+        Spacer()
+        Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
+      }.foregroundStyle(skin.muted).font(.caption2).monospacedDigit()
+    }.padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+  }
+  @ViewBuilder private func cpu(_ r: Reading) -> some View {
+    chart(
+      Recipe(title: "CPU load", sensor: .cpu, chart: skin.name == "Phosphor" ? "bars" : "area"), r)
+    info(
+      "User / system / idle",
+      pct(r.user) + "  /  " + pct(r.system) + "  /  " + pct(max(0, 100 - r.cpu)))
+    HStack(spacing: 2) {
+      Text("Cores").font(.caption)
+      ForEach(Array(r.cores.enumerated()), id: \.offset) { i, v in
+        GeometryReader { geo in
+          ZStack(alignment: .bottom) {
+            Rectangle().fill(.secondary.opacity(0.16))
+            Rectangle().fill(skin.trace).frame(height: max(1, geo.size.height * v / 100))
+          }
+        }.frame(height: 18).help("Core \(i+1): " + pct(v))
+      }
+    }
+    if let peak = model.history.max(by: { $0.cpu < $1.cpu }) {
+      Button("Peak " + pct(peak.cpu) + " at " + timeFormat.string(from: peak.date) + "  ›") {
+        model.selection = peak.date
+      }
+    }
+    processTable(r.processes.sorted { $0.cpu > $1.cpu })
+  }
+  private func processTable(_ rows: [ProcRow]) -> some View {
+    VStack(spacing: 0) {
+      HStack {
+        Text("Process")
+        Spacer()
+        Text("PID").frame(width: 45, alignment: .trailing)
+        Text("CPU · Mac").frame(width: 80, alignment: .trailing)
+        Text("Resident").frame(width: 82, alignment: .trailing)
+      }.font(.caption).foregroundStyle(skin.muted)
+      ForEach(Array(rows.prefix(8))) { p in
+        Divider()
+        Button {
+          preview(Recipe(title: p.name + " CPU", sensor: .processCPU, processes: [p.name]))
+        } label: {
+          HStack {
+            Text(p.name).lineLimit(1)
+            Spacer()
+            Text(String(p.pid)).frame(width: 45, alignment: .trailing)
+            Text(pct(p.cpu)).frame(width: 80, alignment: .trailing)
+            Text(bytes(p.resident)).frame(width: 82, alignment: .trailing)
+          }.monospacedDigit().padding(.vertical, 3).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Preview CPU gauge for " + p.name)
+      }
+    }
+  }
+  @ViewBuilder private func memory(_ r: Reading) -> some View {
+    chart(Recipe(title: "Used memory", sensor: .memory), r)
+    info("Wired / compressed", bytes(r.wired) + " / " + bytes(r.compressed))
+    info("Swap used", bytes(r.swap))
+    processTable(r.processes.sorted { $0.resident > $1.resident })
+  }
+  @ViewBuilder private func network(_ r: Reading) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Text("Network throughput").bold()
+        Spacer()
+        Button(model.selection == nil ? "Live" : "Return to live") { model.selection = nil }
+      }
+      HStack {
+        Text("↓ " + rate(r.rx)).foregroundStyle(skin.trace)
+        Text("↑ " + rate(r.tx)).foregroundStyle(skin.secondary)
+        Spacer()
+        Text(r.interface).font(.caption)
+      }
+      .font(.system(size: 21, weight: .semibold, design: skin.design)).monospacedDigit()
+      NetworkTrace(frames: model.history, selected: r.date, skin: skin) { model.selection = $0 }
+      HStack {
+        Text(model.history.first.map { timeFormat.string(from: $0.date) } ?? "")
+        Spacer()
+        Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
+      }.font(.caption2).foregroundStyle(skin.muted)
+    }.padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+    info("Primary interface", r.interface.isEmpty ? "Unavailable" : r.interface)
+    info("Received / sent", bytes(r.received) + " / " + bytes(r.sent))
+    NetworkProcesses(sample: r.traffic, time: r.date)
+  }
+  @ViewBuilder private func systemRows(_ r: Reading) -> some View {
+    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+      GridRow {
+        info("Memory", bytes(r.memory))
+        info("GPU", pct(r.gpu))
+      }
+      GridRow {
+        info("Disk free", bytes(r.diskFree))
+        info("Disk R/W", rate(r.diskRead) + " · " + rate(r.diskWrite))
+      }
+      GridRow {
+        info("Network ↓↑", rate(r.rx) + " · " + rate(r.tx))
+        info("Battery", pct(r.battery))
+      }
+      GridRow {
+        info("Thermal", ["Nominal", "Fair", "Serious", "Critical"][min(3, max(0, r.thermal))])
+        info("Swap", bytes(r.swap))
+      }
+    }.font(.caption)
+  }
+}

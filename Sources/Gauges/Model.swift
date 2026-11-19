@@ -1,0 +1,254 @@
+import AppKit
+import SwiftUI
+
+struct SavedGauge: Identifiable {
+  let id: String
+  var recipe: Recipe
+}
+
+final class Model: ObservableObject {
+  @Published var history = [Reading]()
+  @Published var selection: Date?
+  @Published var view = "CPU"
+  @Published var recipes = [SavedGauge]()
+  @Published var issue: String?
+  @Published var stale = true
+  @Published var pins: [String] { didSet { UserDefaults.standard.set(pins, forKey: "pins") } }
+  @Published var palette: String {
+    didSet { UserDefaults.standard.set(palette, forKey: "palette") }
+  }
+  @Published var appearance: String {
+    didSet {
+      UserDefaults.standard.set(appearance, forKey: "appearance")
+      setAppearance()
+    }
+  }
+  @Published var provider: String {
+    didSet { UserDefaults.standard.set(provider, forKey: "provider") }
+  }
+  private var worker: Process?, incoming: DispatchSourceRead?, watchdog: Timer?
+  private var lastStart = Date.distantPast, lastCatchup = Date.distantPast
+  private let io = DispatchQueue(label: "GaugeMage.receive", qos: .utility)
+  var latest: Reading? { history.last }
+  var selected: Reading? {
+    guard let selection else { return latest }
+    return history.last(where: { $0.date <= selection }) ?? history.first
+  }
+  init() {
+    let d = UserDefaults.standard
+    pins = d.stringArray(forKey: "pins") ?? ["CPU", "Network"]
+    palette = d.string(forKey: "palette") ?? "Phosphor"
+    appearance = d.string(forKey: "appearance") ?? "System"
+    provider = d.string(forKey: "provider") ?? "Codex"
+  }
+  func setAppearance() {
+    NSApp.appearance =
+      appearance == "System" ? nil : NSAppearance(named: appearance == "Dark" ? .darkAqua : .aqua)
+  }
+  func start() {
+    do {
+      try Paths.prepare()
+      try reloadRecipes()
+    } catch { issue = error.localizedDescription }
+    setAppearance()
+    restore()
+    launchWorker()
+    watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+      guard let self else { return }
+      let old = self.latest.map { Date().timeIntervalSince($0.date) > 8 } ?? true
+      if self.stale != old { self.stale = old }
+      if self.worker?.isRunning != true && Date().timeIntervalSince(self.lastStart) > 4 {
+        self.launchWorker()
+      }
+    }
+  }
+  func stop() {
+    watchdog?.invalidate()
+    incoming?.cancel()
+    if worker?.isRunning == true { worker?.terminate() }
+  }
+  private func restore() {
+    lastCatchup = Date()
+    io.async {
+      let cutoff = Date().addingTimeInterval(-900)
+      let hour = Int(Date().timeIntervalSince1970) / 3600
+      var frames = [Reading]()
+      for h in (hour - 1)...hour {
+        let url = Paths.history.appendingPathComponent("\(h).jsonl")
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
+        for line in data.split(separator: 10).suffix(451) {
+          if let r = try? JSONDecoder().decode(Reading.self, from: Data(line)), r.date >= cutoff {
+            frames.append(r)
+          }
+        }
+      }
+      let restored = frames
+      DispatchQueue.main.async { if !restored.isEmpty { self.merge(restored) } }
+    }
+  }
+  private func merge(_ frames: [Reading]) {
+    let cutoff = Date().addingTimeInterval(-900)
+    if frames.count == 1, let r = frames.first, r.date > (latest?.date ?? .distantPast) {
+      history.removeAll { $0.date < cutoff }
+      history.append(r)
+    } else {
+      var unique = [Date: Reading]()
+      for r in history + frames where r.date >= cutoff { unique[r.date] = r }
+      history = unique.values.sorted { $0.date < $1.date }
+    }
+    stale = latest.map { Date().timeIntervalSince($0.date) > 8 } ?? true
+  }
+  private func launchWorker() {
+    lastStart = Date()
+    incoming?.cancel()
+    var pair = [Int32](repeating: 0, count: 2)
+    guard socketpair(AF_UNIX, SOCK_DGRAM, 0, &pair) == 0 else {
+      issue = "Could not connect the recorder."
+      return
+    }
+    let fd = pair[0]
+    let child = FileHandle(fileDescriptor: pair[1], closeOnDealloc: true)
+    _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+    var size: Int32 = 512 * 1024
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, socklen_t(MemoryLayout<Int32>.size))
+    setsockopt(pair[1], SOL_SOCKET, SO_SNDBUF, &size, socklen_t(MemoryLayout<Int32>.size))
+    let proc = Process()
+    proc.executableURL = Bundle.main.executableURL
+    proc.arguments = ["--sampler", String(getpid())]
+    proc.standardOutput = child
+    let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: io)
+    source.setEventHandler { [weak self] in
+      var bytes = [UInt8](repeating: 0, count: 256 * 1024)
+      var batch = [Reading]()
+      while true {
+        let n = recv(fd, &bytes, bytes.count, MSG_DONTWAIT)
+        if n <= 0 { break }
+        if let r = try? JSONDecoder().decode(Reading.self, from: Data(bytes.prefix(n))) {
+          batch.append(r)
+        }
+      }
+      guard !batch.isEmpty else { return }
+      let frames = batch
+      DispatchQueue.main.async {
+        guard let self else { return }
+        let gap = (frames.last?.date ?? Date()).timeIntervalSince(self.latest?.date ?? Date()) > 8
+        self.merge(frames)
+        if gap && Date().timeIntervalSince(self.lastCatchup) > 8 { self.restore() }
+      }
+    }
+    source.setCancelHandler { close(fd) }
+    source.resume()
+    incoming = source
+    do {
+      try proc.run()
+      worker = proc
+      try child.close()
+    } catch {
+      source.cancel()
+      issue = error.localizedDescription
+    }
+  }
+  func reloadRecipes() throws {
+    var all = [SavedGauge]()
+    var invalid = [String]()
+    for url in try FileManager.default.contentsOfDirectory(
+      at: Paths.recipes, includingPropertiesForKeys: nil) where url.pathExtension == "json"
+    {
+      do {
+        let r = try JSONDecoder().decode(Recipe.self, from: Data(contentsOf: url))
+        try r.validate()
+        try r.validateFile()
+        all.append(SavedGauge(id: url.deletingPathExtension().lastPathComponent, recipe: r))
+      } catch { invalid.append(url.lastPathComponent) }
+    }
+    recipes = all.sorted {
+      $0.recipe.title.localizedCaseInsensitiveCompare($1.recipe.title) == .orderedAscending
+    }
+    if !invalid.isEmpty { issue = "Invalid gauge files: " + invalid.joined(separator: ", ") }
+  }
+  func save(_ recipe: Recipe, id: String?) throws -> String {
+    try recipe.validate()
+    try recipe.validateFile()
+    let key = id ?? UUID().uuidString
+    try Data(recipe.json.utf8).write(
+      to: Paths.recipes.appendingPathComponent(key + ".json"), options: .atomic)
+    try reloadRecipes()
+    return key
+  }
+  func remove(_ id: String) throws {
+    try FileManager.default.removeItem(at: Paths.recipes.appendingPathComponent(id + ".json"))
+    pins.removeAll { $0 == id }
+    if view == id { view = "Overview" }
+    try reloadRecipes()
+  }
+  var finding: (String, String) {
+    guard let r = selected, let last = latest else {
+      return ("Collecting first sample", "Measuring two counter readings to calculate rates.")
+    }
+    if stale {
+      return (
+        "Recorder overdue",
+        "Last recorded " + timeFormat.string(from: last.date) + ". Showing retained evidence."
+      )
+    }
+    let label = timeFormat.string(from: r.date)
+    if r.pressure >= 4 {
+      return (
+        "Critical memory pressure",
+        label + " · " + bytes(r.compressed) + " compressed · " + bytes(r.swap) + " swap"
+      )
+    }
+    if r.thermal >= 2 {
+      return (
+        r.thermal == 3 ? "Critical thermal pressure" : "Serious thermal pressure",
+        label + " · Reported by macOS"
+      )
+    }
+    if r.pressure == 2 {
+      return ("Elevated memory pressure", label + " · " + bytes(r.swap) + " swap")
+    }
+    if let warning = last.storageWarning { return ("Recording history is incomplete", warning) }
+    if let free = r.diskFree, free < 5e9 {
+      return ("Startup disk space is low", label + " · " + bytes(free) + " available")
+    }
+    if selection == nil, view == "CPU" || view == "Overview", r.cpu < 65,
+      let peak = history.max(by: { $0.cpu < $1.cpu }), peak.cpu >= 75, peak.cpu > r.cpu + 25,
+      let leader = peak.processes.first
+    {
+      return (
+        "Recent CPU peak · " + leader.name,
+        timeFormat.string(from: peak.date) + " · " + pct(leader.cpu) + " of this Mac at the "
+          + pct(peak.cpu) + " peak · now " + pct(r.cpu)
+      )
+    }
+    if let offender = r.processes.first, r.cpu >= 65 || view == "CPU" || view == "Overview" {
+      return (
+        offender.name + " leads measured CPU",
+        label + " · " + pct(offender.cpu) + " of this Mac · " + pct(r.cpu) + " total"
+      )
+    }
+    if view == "Network", let sample = r.traffic, r.date.timeIntervalSince(sample.date) < 18,
+      let row = sample.rows.first, row.up + row.down > 0
+    {
+      return (
+        row.name + " leads measured traffic",
+        timeFormat.string(from: sample.date) + " · ↓ " + rate(row.down) + " · ↑ " + rate(row.up)
+          + " across external interfaces"
+      )
+    }
+    if view == "Network" {
+      return (
+        "Traffic on " + (r.interface.isEmpty ? "unavailable interface" : r.interface),
+        label + " · ↓ " + rate(r.rx) + " · ↑ " + rate(r.tx)
+      )
+    }
+    if view == "Memory", let big = r.processes.max(by: { $0.resident < $1.resident }) {
+      return (
+        big.name + " leads resident memory", label + " · " + bytes(big.resident) + " resident"
+      )
+    }
+    return (
+      "Latest system reading", label + " · CPU " + pct(r.cpu) + " · memory " + bytes(r.memory)
+    )
+  }
+}

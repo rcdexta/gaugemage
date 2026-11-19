@@ -1,0 +1,44 @@
+# GaugeMage
+
+A native macOS menu bar monitor. CPU and Network are pinned on first launch. Click either item to inspect a live reading, scrub recent history, or see which processes contributed. The first row reports the most pressing measured condition at the selected time.
+
+## Build and run
+
+Requires macOS 14 or later and a Swift toolchain supporting the package in this repository. From this directory:
+
+```sh
+./scripts/build-app
+open .build/GaugeMage.app
+```
+
+The script builds a release executable and signs the local app bundle ad hoc. To run the offline tests with Xcode installed:
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+```
+
+## Make a gauge
+
+Click the wish field to see suggestions for the current view. In Network, type `net upl`, choose **Track upload bandwidth**, then **Keep gauge**. Open Settings from the gear to pin it. The four theme tiles preview the instrument in your selected appearance.
+
+For a custom request, select a signed-in Codex or Claude Code CLI in Settings and submit the wish with the arrow button. The official local client receives the submitted text and the supported recipe schema. Suggestions, sampling, chart rendering, and saved gauges run locally.
+
+A gauge is editable JSON. Select **Edit recipe** in the inspector or edit a saved file in `~/Library/Application Support/GaugeMage/Gauges` and relaunch. For example:
+
+```json
+{
+  "version": 1,
+  "title": "Compiler CPU",
+  "sensor": "processCPU",
+  "processes": ["swift-frontend", "clang", "rustc"],
+  "chart": "bars"
+}
+```
+
+Recipes support host and named-process CPU, network throughput, memory and swap usage, disk throughput, GPU utilization, battery charge, and numeric fields from a user-selected JSON or JSON Lines file. Numeric fields can be nested, such as `run.seconds`. Renderers support line, area and bar charts. Hardware availability varies by Mac.
+
+## Recording
+
+A separate process samples every two seconds and writes hourly JSON Lines files in `~/Library/Application Support/GaugeMage/History`. The inspector keeps fifteen minutes in memory. The journal retains roughly one day. Per-process network accounting uses a separate, slower collector. CPU percentages use the capacity of the entire Mac as their denominator.
+
+The recorder can continue when the UI stalls and macOS still schedules it. After a kernel halt or power loss, only records already written to disk survive. Normal app quit stops the recorder.
