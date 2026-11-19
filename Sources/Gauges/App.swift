@@ -202,7 +202,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
           ])
       }
-      let links = key == "Network" ? last?.networkLabel : nil
+      let links =
+        key == "Network"
+        ? last.map { reading in
+          [reading.routeLabel.map { "Default route: " + $0 }, reading.networkLabel].compactMap {
+            $0
+          }.joined(separator: " · ")
+        } : nil
       b.toolTip =
         (["GaugeMage", key, links, model.stale ? "awaiting fresh readings" : nil] as [String?])
         .compactMap { $0 }.joined(separator: " · ")

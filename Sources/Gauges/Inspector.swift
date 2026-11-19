@@ -527,6 +527,7 @@ struct Inspector: View {
         Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
       }.font(.caption2).foregroundStyle(skin.muted)
     }.padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+    if let route = r.routeLabel { info("Default route", route) }
     if let links = r.links {
       if links.isEmpty { Text("No active network links").foregroundStyle(skin.muted) }
       ForEach(links) { link in

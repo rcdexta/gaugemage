@@ -12,6 +12,14 @@ struct Reading: Codable, Identifiable {
   let memory: Double, wired: Double, compressed: Double, swap: Double, pressure: Int, thermal: Int
   let interface: String, received: Double?, sent: Double?, rx: Double?, tx: Double?
   var links: [LinkReading]? = nil
+  // nil means this recording has no route metadata. An empty name means no default route.
+  var defaultDevice: String? = nil
+  private var routedLink: LinkReading? { links?.first { $0.device == defaultDevice } }
+  var routeLabel: String? {
+    guard let defaultDevice else { return nil }
+    if defaultDevice.isEmpty { return "No default route" }
+    return routedLink.map { $0.transport + " (" + $0.device + ")" } ?? defaultDevice
+  }
   var networkLabel: String {
     guard let links else { return interface.isEmpty ? "Unavailable" : interface }
     return links.isEmpty
@@ -19,14 +27,10 @@ struct Reading: Codable, Identifiable {
       : links.map { $0.transport + " (" + $0.device + ")" }.joined(separator: " + ")
   }
   var networkSymbol: String? {
-    guard
-      let busiest = links?.max(by: {
-        ($0.down ?? 0) + ($0.up ?? 0) < ($1.down ?? 0) + ($1.up ?? 0)
-      })
-    else { return nil }
-    if busiest.transport.contains("Ethernet") { return "cable.connector.horizontal" }
-    if busiest.transport == "Wi-Fi" { return "wifi" }
-    return nil
+    guard let defaultDevice, !defaultDevice.isEmpty else { return nil }
+    if routedLink?.transport.contains("Ethernet") == true { return "cable.connector.horizontal" }
+    if routedLink?.transport == "Wi-Fi" { return "wifi" }
+    return "network"
   }
   var traffic: TrafficSample? = nil
   var external: [String: Double]? = nil

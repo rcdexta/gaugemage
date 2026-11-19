@@ -47,10 +47,17 @@ final class NetworkLinks {
   private var nextDiscovery: TimeInterval = 0
   private var rates = LinkRates()
 
-  func sample(now: TimeInterval, elapsed: Double) -> [LinkReading] {
+  func sample(now: TimeInterval, elapsed: Double) -> (links: [LinkReading], defaultDevice: String?)
+  {
+    let ipv4 = "State:/Network/Global/IPv4"
+    let ipv6 = "State:/Network/Global/IPv6"
     let state =
-      SCDynamicStoreCopyMultiple(nil, nil, ["State:/Network/Interface/.*/Link"] as CFArray)
-      as? [String: [String: Any]] ?? [:]
+      SCDynamicStoreCopyMultiple(
+        nil, [ipv4, ipv6] as CFArray, ["State:/Network/Interface/.*/Link"] as CFArray)
+      as? [String: [String: Any]]
+    let defaultDevice = state.map {
+      $0[ipv4]?["PrimaryInterface"] as? String ?? $0[ipv6]?["PrimaryInterface"] as? String ?? ""
+    }
     if now >= nextDiscovery {
       var discovered = [String: String]()
       // Count the physical ports beneath bridges, VLANs and VPNs exactly once.
@@ -67,7 +74,7 @@ final class NetworkLinks {
         }
       }
       // Direct USB network links can exist without a configured network service.
-      for path in state.keys {
+      for path in (state ?? [:]).keys where path.hasSuffix("/Link") {
         guard let device = path.split(separator: "/").dropLast().last.map(String.init),
           discovered[device] == nil, device.hasPrefix("en"),
           device.dropFirst(2).first?.isNumber == true
@@ -89,7 +96,7 @@ final class NetworkLinks {
     }
     var current = [LinkCounter]()
     for (device, transport) in hardware {
-      if state["State:/Network/Interface/" + device + "/Link"]?["Active"] as? Bool == false {
+      if state?["State:/Network/Interface/" + device + "/Link"]?["Active"] as? Bool == false {
         continue
       }
       var rx: UInt64 = 0
@@ -102,6 +109,6 @@ final class NetworkLinks {
             received: rx, sent: tx))
       }
     }
-    return rates.update(current, elapsed: elapsed)
+    return (rates.update(current, elapsed: elapsed), defaultDevice)
   }
 }

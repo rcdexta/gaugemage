@@ -92,7 +92,7 @@ final class Sampler {
     let biggest = procs.sorted { $0.resident > $1.resident }.prefix(12)
     var seen = Set<Int32>()
     let rows = (Array(busiest) + biggest).filter { seen.insert($0.pid).inserted }
-    let links = network.sample(now: now, elapsed: elapsed)
+    let (links, defaultDevice) = network.sample(now: now, elapsed: elapsed)
     let disks = deviceStats("IOBlockStorageDriver", "Statistics")
     let read = disks.compactMap { $0["Bytes (Read)"] as? Double }.reduce(0, +)
     let write = disks.compactMap { $0["Bytes (Write)"] as? Double }.reduce(0, +)
@@ -118,6 +118,7 @@ final class Sampler {
       received: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.received) },
       sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
+      defaultDevice: defaultDevice,
       traffic: traffic.latest(), external: files.latest(), diskFree: free, diskRead: diskR,
       diskWrite: diskW,
       gpu: deviceStats("IOAccelerator", "PerformanceStatistics").compactMap {
