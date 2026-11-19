@@ -2,18 +2,7 @@ import Foundation
 import IOKit
 import IOKit.ps
 import MacProbe
-import SystemConfiguration
 
-private func primaryInterface() -> String {
-  for family in ["IPv4", "IPv6"] {
-    if let state = SCDynamicStoreCopyValue(nil, "State:/Network/Global/\(family)" as CFString)
-      as? [String: Any], let name = state["PrimaryInterface"] as? String
-    {
-      return name
-    }
-  }
-  return ""
-}
 private func deviceStats(_ service: String, _ key: String) -> [[String: Any]] {
   var it: io_iterator_t = 0
   guard
@@ -51,7 +40,8 @@ private func batteryLevel() -> Double? {
 final class Sampler {
   private var previousTicks = [UInt32](), previousTime = ProcessInfo.processInfo.systemUptime
   private var previousProcs = [Int32: (UInt64, UInt64)]()
-  private var previousNet: (String, UInt64, UInt64)?, previousDisk: (Double, Double)?
+  private let network = NetworkLinks()
+  private var previousDisk: (Double, Double)?
   private let session = UUID(), traffic = TrafficSampler(), files = FileSampler()
   private var raw = [GMProcess](repeating: GMProcess(), count: max(4096, Int(procCount()) * 2))
   private static func procCount() -> Int32 { proc_listallpids(nil, 0) }
@@ -102,17 +92,7 @@ final class Sampler {
     let biggest = procs.sorted { $0.resident > $1.resident }.prefix(12)
     var seen = Set<Int32>()
     let rows = (Array(busiest) + biggest).filter { seen.insert($0.pid).inserted }
-    let iface = primaryInterface()
-    var rx: UInt64 = 0
-    var tx: UInt64 = 0
-    var down: Double?
-    var up: Double?
-    let net = gm_network(iface, &rx, &tx) != 0
-    if net, valid, let prev = previousNet, prev.0 == iface, rx >= prev.1, tx >= prev.2 {
-      down = Double(rx - prev.1) / elapsed
-      up = Double(tx - prev.2) / elapsed
-    }
-    previousNet = net ? (iface, rx, tx) : nil
+    let links = network.sample(now: now, elapsed: elapsed)
     let disks = deviceStats("IOBlockStorageDriver", "Statistics")
     let read = disks.compactMap { $0["Bytes (Read)"] as? Double }.reduce(0, +)
     let write = disks.compactMap { $0["Bytes (Write)"] as? Double }.reduce(0, +)
@@ -133,8 +113,11 @@ final class Sampler {
       system: system / all * 100, cores: cores, processes: rows, processCPU: rollup,
       memory: Double(m.active + m.wired + m.compressed), wired: Double(m.wired),
       compressed: Double(m.compressed), swap: Double(m.swap), pressure: Int(m.pressure),
-      thermal: ProcessInfo.processInfo.thermalState.rawValue, interface: iface,
-      received: net ? Double(rx) : nil, sent: net ? Double(tx) : nil, rx: down, tx: up,
+      thermal: ProcessInfo.processInfo.thermalState.rawValue,
+      interface: links.map(\.device).joined(separator: " + "),
+      received: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.received) },
+      sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
+      rx: links.combined(\.down), tx: links.combined(\.up), links: links,
       traffic: traffic.latest(), external: files.latest(), diskFree: free, diskRead: diskR,
       diskWrite: diskW,
       gpu: deviceStats("IOAccelerator", "PerformanceStatistics").compactMap {

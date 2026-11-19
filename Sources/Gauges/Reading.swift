@@ -11,6 +11,23 @@ struct Reading: Codable, Identifiable {
   let processCPU: [String: Double]
   let memory: Double, wired: Double, compressed: Double, swap: Double, pressure: Int, thermal: Int
   let interface: String, received: Double?, sent: Double?, rx: Double?, tx: Double?
+  var links: [LinkReading]? = nil
+  var networkLabel: String {
+    guard let links else { return interface.isEmpty ? "Unavailable" : interface }
+    return links.isEmpty
+      ? "No active links"
+      : links.map { $0.transport + " (" + $0.device + ")" }.joined(separator: " + ")
+  }
+  var networkSymbol: String? {
+    guard
+      let busiest = links?.max(by: {
+        ($0.down ?? 0) + ($0.up ?? 0) < ($1.down ?? 0) + ($1.up ?? 0)
+      })
+    else { return nil }
+    if busiest.transport.contains("Ethernet") { return "cable.connector.horizontal" }
+    if busiest.transport == "Wi-Fi" { return "wifi" }
+    return nil
+  }
   var traffic: TrafficSample? = nil
   var external: [String: Double]? = nil
   var storageWarning: String? = nil

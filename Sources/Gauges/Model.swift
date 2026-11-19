@@ -238,7 +238,7 @@ final class Model: ObservableObject {
     }
     if view == "Network" {
       return (
-        "Traffic on " + (r.interface.isEmpty ? "unavailable interface" : r.interface),
+        r.links?.isEmpty == true ? "No active network links" : "Traffic on " + r.networkLabel,
         label + " · ↓ " + rate(r.rx) + " · ↑ " + rate(r.tx)
       )
     }

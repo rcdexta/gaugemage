@@ -517,7 +517,7 @@ struct Inspector: View {
         Text("↓ " + rate(r.rx)).foregroundStyle(skin.trace)
         Text("↑ " + rate(r.tx)).foregroundStyle(skin.secondary)
         Spacer()
-        Text(r.interface).font(.caption)
+        Text(r.links == nil ? r.interface : "All active links").font(.caption)
       }
       .font(.system(size: 21, weight: .semibold, design: skin.design)).monospacedDigit()
       NetworkTrace(frames: model.history, selected: r.date, skin: skin) { model.selection = $0 }
@@ -527,8 +527,17 @@ struct Inspector: View {
         Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
       }.font(.caption2).foregroundStyle(skin.muted)
     }.padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
-    info("Primary interface", r.interface.isEmpty ? "Unavailable" : r.interface)
-    info("Received / sent", bytes(r.received) + " / " + bytes(r.sent))
+    if let links = r.links {
+      if links.isEmpty { Text("No active network links").foregroundStyle(skin.muted) }
+      ForEach(links) { link in
+        info(
+          link.transport + " (" + link.device + ")",
+          "↓ " + rate(link.down) + "   ↑ " + rate(link.up))
+      }
+    } else {
+      info("Recorded interface", r.networkLabel)
+    }
+    info("Received / sent on recorded links", bytes(r.received) + " / " + bytes(r.sent))
     NetworkProcesses(sample: r.traffic, time: r.date)
   }
   @ViewBuilder private func systemRows(_ r: Reading) -> some View {

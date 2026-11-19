@@ -9,55 +9,72 @@ extension Notification.Name {
 struct Preferences: View {
   @Environment(\.colorScheme) private var scheme
   @ObservedObject var model: Model
+  private var skin: InstrumentTheme { InstrumentTheme(model.palette, dark: scheme == .dark) }
+  private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content)
+    -> some View
+  {
+    VStack(alignment: .leading, spacing: 7) {
+      Text(title).font(skin.heading).accessibilityAddTraits(.isHeader)
+      VStack(alignment: .leading, spacing: 9, content: content)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+        .background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+    }
+  }
   var body: some View {
-    Form {
-      Section("Appearance") {
-        Picker("Appearance", selection: $model.appearance) {
-          ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
-        }.pickerStyle(.segmented)
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-          ForEach(InstrumentTheme.names, id: \.self) { name in
-            Button {
-              model.palette = name
-            } label: {
-              ThemeTile(
-                skin: InstrumentTheme(name, dark: scheme == .dark), selected: model.palette == name)
-            }.buttonStyle(.plain)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 14) {
+        section("Appearance") {
+          Picker("Appearance", selection: $model.appearance) {
+            ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
+          }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity)
+          LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            ForEach(InstrumentTheme.names, id: \.self) { name in
+              Button {
+                model.palette = name
+              } label: {
+                ThemeTile(
+                  skin: InstrumentTheme(name, dark: scheme == .dark),
+                  selected: model.palette == name)
+              }.buttonStyle(.plain)
+            }
           }
-        }
 
-      }
-      Section("Pinned signals") {
-        ForEach(["CPU", "Network", "Memory"] + model.recipes.map(\.id), id: \.self) { key in
-          Toggle(
-            model.recipes.first { $0.id == key }?.recipe.title ?? key,
-            isOn: Binding(
-              get: { model.pins.contains(key) },
-              set: { on in
-                if on {
-                  if !model.pins.contains(key) { model.pins.append(key) }
-                } else {
-                  model.pins.removeAll { $0 == key }
-                }
-              }))
         }
-      }
-      Section("Wishes") {
-        Picker("Draft custom wishes with", selection: $model.provider) {
-          Text("Codex").tag("Codex")
-          Text("Claude Code").tag("Claude Code")
-        }
-        Text(
-          "Suggestions run locally. Submitting a custom wish sends its text to your signed-in command-line provider."
-        ).font(.caption).foregroundStyle(.secondary)
-        HStack {
-          Button("Open gauge files") { NSWorkspace.shared.open(Paths.recipes) }
-          Button("Reload files") {
-            do { try model.reloadRecipes() } catch { model.issue = error.localizedDescription }
+        section("Pinned signals") {
+          ForEach(["CPU", "Network", "Memory"] + model.recipes.map(\.id), id: \.self) { key in
+            Toggle(
+              model.recipes.first { $0.id == key }?.recipe.title ?? key,
+              isOn: Binding(
+                get: { model.pins.contains(key) },
+                set: { on in
+                  if on {
+                    if !model.pins.contains(key) { model.pins.append(key) }
+                  } else {
+                    model.pins.removeAll { $0 == key }
+                  }
+                }))
           }
         }
-      }
-    }.formStyle(.grouped).padding(8).frame(width: 460, height: 590)
+        section("Wishes") {
+          Picker("Draft custom wishes with", selection: $model.provider) {
+            Text("Codex").tag("Codex")
+            Text("Claude Code").tag("Claude Code")
+          }
+          Text(
+            "Suggestions run locally. Submitting a custom wish sends its text to your signed-in command-line provider."
+          ).font(.caption).foregroundStyle(skin.muted)
+          HStack {
+            Button("Open gauge files") { NSWorkspace.shared.open(Paths.recipes) }
+            Button("Reload files") {
+              do { try model.reloadRecipes() } catch { model.issue = error.localizedDescription }
+            }
+          }
+        }
+      }.padding(16)
+    }.frame(width: 460, height: 590)
+      .font(.system(size: 13, design: skin.design)).foregroundStyle(skin.ink).tint(skin.trace)
+      .background(skin.paper.ignoresSafeArea())
+
   }
 }
 
@@ -69,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   private let popover = NSPopover()
   private var host: NSHostingController<Inspector>?
   private var anchor: String?, lastCPU: [Double] = []
+  private var lastCPUText = "", lastNetworkText = ""
   func applicationDidFinishLaunching(_ notification: Notification) {
     guard
       NSRunningApplication.runningApplications(
@@ -143,25 +161,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       var symbol: String?
       switch key {
       case "CPU":
-        item.length = 69
         title = last.map { String(format: "%.0f%%", $0.cpu) } ?? "…"
         let points = model.history.suffix(20).map(\.cpu)
-        if points != lastCPU || b.image == nil {
+        let label = (model.stale ? "· " : "") + title
+        if label != lastCPUText || points != lastCPU || b.image == nil {
+          lastCPUText = label
           lastCPU = points
-          let img = NSImage(size: NSSize(width: 28, height: 15), flipped: false) { _ in
-            NSColor.black.setFill()
-            for (i, v) in points.enumerated() {
-              NSBezierPath(
-                rect: NSRect(x: CGFloat(i) * 1.35, y: 1, width: 1.05, height: max(1, 13 * v / 100))
-              ).fill()
-            }
-            return true
-          }
-          img.isTemplate = true
-          b.image = img
-          b.imagePosition = .imageLeading
+          b.image = StatusReadout.cpu(label, points: points)
+          b.imagePosition = .imageOnly
         }
-      case "Network": title = "↓ " + rate(last?.rx) + "\n↑ " + rate(last?.tx)
+      case "Network":
+        let down = rate(last?.rx)
+        let up = rate(last?.tx)
+        title = "↓ " + down + "\n↑ " + up
+        let transport = last?.networkSymbol
+        let signature = title + (transport ?? "") + (model.stale ? "·" : "")
+        if signature != lastNetworkText || b.image == nil {
+          lastNetworkText = signature
+          b.image = StatusReadout.network(down: down, up: up, symbol: transport, stale: model.stale)
+          b.imagePosition = .imageOnly
+        }
       case "Memory":
         title = bytes(last?.memory)
         symbol = "memorychip"
@@ -176,23 +195,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: key)
         b.imagePosition = .imageLeading
       }
-      if b.attributedTitle.string != title {
-        let small = key == "Network"
-        let style = NSMutableParagraphStyle()
-        if small {
-          style.minimumLineHeight = 10
-          style.maximumLineHeight = 10
-        }
+      if key != "CPU", key != "Network", b.attributedTitle.string != title {
         b.attributedTitle = NSAttributedString(
           string: title,
           attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: small ? 9 : 12, weight: .medium),
-            .paragraphStyle: style,
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
           ])
-        if small { item.length = 78 }
       }
-      b.toolTip = "GaugeMage · " + key + (model.stale ? " · awaiting fresh readings" : "")
-      b.setAccessibilityLabel("GaugeMage " + key + " " + title)
+      let links = key == "Network" ? last?.networkLabel : nil
+      b.toolTip =
+        (["GaugeMage", key, links, model.stale ? "awaiting fresh readings" : nil] as [String?])
+        .compactMap { $0 }.joined(separator: " · ")
+      b.setAccessibilityLabel("GaugeMage " + key + " " + title + (links.map { " · " + $0 } ?? ""))
     }
   }
   @objc private func clicked(_ sender: NSStatusBarButton) {
@@ -226,7 +240,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       let w = NSWindow(
         contentViewController: NSHostingController(rootView: Preferences(model: model)))
       w.title = "GaugeMage Settings"
-      w.styleMask = [.titled, .closable]
+      w.styleMask = [.titled, .closable, .fullSizeContentView]
+      w.titlebarAppearsTransparent = true
+      w.titlebarSeparatorStyle = .none
       w.isReleasedWhenClosed = false
       w.center()
       settingsWindow = w

@@ -3,7 +3,7 @@
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <net/if.h>
-#include <net/route.h>
+#include <net/if_mib.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -56,30 +56,17 @@ int gm_network(const char *name, uint64_t *received, uint64_t *sent) {
   unsigned index = if_nametoindex(name);
   if (!index)
     return 0;
-  int mib[] = {CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, (int)index};
-  size_t size = 0;
-  if (sysctl(mib, 6, NULL, &size, NULL, 0) || !size)
+  int mib[] = {CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, (int)index,
+               IFDATA_GENERAL};
+  struct ifmibdata data;
+  size_t size = sizeof(data);
+  if (sysctl(mib, 6, &data, &size, NULL, 0) || size < sizeof(data) ||
+      strncmp(data.ifmd_name, name, IFNAMSIZ) != 0 ||
+      !(data.ifmd_flags & IFF_UP) || !(data.ifmd_flags & IFF_RUNNING))
     return 0;
-  char *buf = malloc(size);
-  int found = 0;
-  if (buf && !sysctl(mib, 6, buf, &size, NULL, 0)) {
-    for (size_t at = 0; at + sizeof(struct if_msghdr) <= size;) {
-      struct if_msghdr *h = (void *)(buf + at);
-      if (!h->ifm_msglen || at + h->ifm_msglen > size)
-        break;
-      if (h->ifm_type == RTM_IFINFO2 &&
-          h->ifm_msglen >= sizeof(struct if_msghdr2)) {
-        struct if_msghdr2 *v = (void *)h;
-        *received = v->ifm_data.ifi_ibytes;
-        *sent = v->ifm_data.ifi_obytes;
-        found = 1;
-        break;
-      }
-      at += h->ifm_msglen;
-    }
-  }
-  free(buf);
-  return found;
+  *received = data.ifmd_data.ifi_ibytes;
+  *sent = data.ifmd_data.ifi_obytes;
+  return (int)index;
 }
 
 GMMemory gm_memory(void) {
