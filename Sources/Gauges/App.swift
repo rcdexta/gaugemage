@@ -41,7 +41,7 @@ struct Preferences: View {
 
         }
         section("Pinned signals") {
-          ForEach(["CPU", "Network", "Memory"] + model.recipes.map(\.id), id: \.self) { key in
+          ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in
             Toggle(
               model.recipes.first { $0.id == key }?.recipe.title ?? key,
               isOn: Binding(
@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     NSApp.mainMenu = m
   }
   private func updateItems() {
-    let allowed = Set(["CPU", "Network", "Memory"] + model.recipes.map(\.id))
+    let allowed = Set(Model.builtInSignals + model.recipes.map(\.id))
     var keys = model.pins.filter { allowed.contains($0) }
     if keys.isEmpty { keys = ["Overview"] }
     if keys != ordered {
@@ -184,6 +184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       case "Memory":
         title = bytes(last?.memory)
         symbol = "memorychip"
+      case "Disk Space":
+        title = bytes(last?.diskFree)
+        symbol = "internaldrive"
       case "Overview": symbol = "gauge.with.dots.needle.50percent"
       default:
         if let g = model.recipes.first(where: { $0.id == key }) {

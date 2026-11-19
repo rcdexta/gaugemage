@@ -159,7 +159,7 @@ struct Inspector: View {
       .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(
         skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
       HStack(spacing: 4) {
-        ForEach(["Overview", "CPU", "Network", "Memory"], id: \.self) { name in
+        ForEach(["Overview"] + Model.builtInSignals, id: \.self) { name in
           Button(name) { navigate(name) }.buttonStyle(.bordered).tint(
             model.view == name && draft == nil ? skin.trace : nil)
         }
@@ -239,6 +239,7 @@ struct Inspector: View {
               switch model.view {
               case "Network": network(r)
               case "Memory": memory(r)
+              case "Disk Space": diskSpace(r)
               default: cpu(r)
               }
             }
@@ -506,6 +507,19 @@ struct Inspector: View {
     info("Swap used", bytes(r.swap))
     processTable(r.processes.sorted { $0.resident > $1.resident })
   }
+  @ViewBuilder private func diskSpace(_ r: Reading) -> some View {
+    if let capacity = r.diskCapacity, capacity > 0, let free = r.diskFree,
+      (0...capacity).contains(free)
+    {
+      let used = capacity - free
+      info("Used / total", bytes(used) + " / " + bytes(capacity))
+      ProgressView(value: used / capacity).progressViewStyle(.linear).tint(skin.trace)
+        .accessibilityLabel("Startup storage used").accessibilityValue(pct(100 * used / capacity))
+    }
+    chart(Recipe(title: "Free disk space", sensor: .diskFree, chart: "line"), r)
+    info("Disk reads", rate(r.diskRead))
+    info("Disk writes", rate(r.diskWrite))
+  }
   @ViewBuilder private func network(_ r: Reading) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
@@ -531,15 +545,15 @@ struct Inspector: View {
     if let links = r.links {
       if links.isEmpty { Text("No active network links").foregroundStyle(skin.muted) }
       ForEach(links) { link in
-        info(
-          link.transport + " (" + link.device + ")",
-          "↓ " + rate(link.down) + "   ↑ " + rate(link.up))
+        NetworkRateRow(
+          name: link.transport + " (" + link.device + ")", down: link.down,
+          up: link.up, labelColor: skin.muted)
       }
     } else {
       info("Recorded interface", r.networkLabel)
     }
     info("Received / sent on recorded links", bytes(r.received) + " / " + bytes(r.sent))
-    NetworkProcesses(sample: r.traffic, time: r.date)
+    NetworkProcesses(sample: r.traffic, time: r.date, ink: skin.ink)
   }
   @ViewBuilder private func systemRows(_ r: Reading) -> some View {
     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {

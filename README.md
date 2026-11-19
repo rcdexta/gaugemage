@@ -1,6 +1,6 @@
 # GaugeMage
 
-A native macOS menu bar monitor. CPU and Network are pinned on first launch. Click either item to inspect a live reading, scrub recent history, or see which processes contributed. The first row reports the most pressing measured condition at the selected time.
+A native macOS menu bar monitor. CPU and Network are pinned on first launch. Disk Space shows startup storage capacity, free-space history, and disk throughput. Pin it in Settings to keep free space in the menu bar. Click either item to inspect a live reading, scrub recent history, or see which processes contributed. The first row reports the most pressing measured condition at the selected time.
 
 ## Build and run
 

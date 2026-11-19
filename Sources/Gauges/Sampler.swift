@@ -105,9 +105,9 @@ final class Sampler {
     previousDisk = disks.isEmpty ? nil : (read, write)
     guard valid, all > 0 else { return nil }
     let m = gm_memory()
-    let free =
-      (try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())[.systemFreeSize]
-      as? NSNumber)?.doubleValue
+    let storage = try? FileManager.default.attributesOfFileSystem(forPath: "/System/Volumes/Data")
+    let free = (storage?[.systemFreeSize] as? NSNumber)?.doubleValue
+    let capacity = (storage?[.systemSize] as? NSNumber)?.doubleValue
     return Reading(
       date: Date(), session: session, cpu: (user + system) / all * 100, user: user / all * 100,
       system: system / all * 100, cores: cores, processes: rows, processCPU: rollup,
@@ -119,7 +119,8 @@ final class Sampler {
       sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
       defaultDevice: defaultDevice,
-      traffic: traffic.latest(), external: files.latest(), diskFree: free, diskRead: diskR,
+      traffic: traffic.latest(), external: files.latest(), diskCapacity: capacity, diskFree: free,
+      diskRead: diskR,
       diskWrite: diskW,
       gpu: deviceStats("IOAccelerator", "PerformanceStatistics").compactMap {
         $0["Device Utilization %"] as? Double

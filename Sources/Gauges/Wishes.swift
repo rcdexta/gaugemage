@@ -1,7 +1,8 @@
 import Foundation
 
 enum Sensor: String, Codable, CaseIterable {
-  case cpu, processCPU, download, upload, memory, swap, diskRead, diskWrite, gpu, battery, fileValue
+  case cpu, processCPU, download, upload, memory, swap, diskFree, diskRead, diskWrite, gpu, battery,
+    fileValue
   var percent: Bool { [.cpu, .processCPU, .gpu, .battery].contains(self) }
   var perSecond: Bool { [.download, .upload, .diskRead, .diskWrite].contains(self) }
 }
@@ -37,6 +38,7 @@ struct Recipe: Codable, Equatable {
     case .upload: return s.tx
     case .memory: return s.memory
     case .swap: return s.swap
+    case .diskFree: return s.diskFree
     case .diskRead: return s.diskRead
     case .diskWrite: return s.diskWrite
     case .gpu: return s.gpu
@@ -82,6 +84,7 @@ struct Suggestion: Identifiable {
     case .memory, .swap: related = "memory ram pressure"
     case .gpu: related = "graphics processor"
     case .cpu, .processCPU: related = "cpu processor load processes"
+    case .diskFree: related = "disk space storage capacity available free"
     case .diskRead, .diskWrite: related = "disk storage throughput io"
     case .battery: related = "battery charge power"
     case .fileValue: related = "file json log custom sensor"
@@ -106,6 +109,10 @@ enum Wishes {
       add("Graph my download speed", "Download", .download)
       add("Track upload bandwidth", "Upload", .upload)
     }
+    if view == "Disk Space" {
+      add("Track free disk space", "Free disk space", .diskFree)
+      add("Graph disk writes per second", "Disk writes", .diskWrite)
+    }
     if view == "Memory" {
       add("Show swap usage over time", "Swap used", .swap)
       add("Graph used memory", "Memory used", .memory)
@@ -121,6 +128,7 @@ enum Wishes {
     add("Graph used memory", "Memory used", .memory)
     add("Watch GPU utilization", "GPU utilization", .gpu)
     add("Track battery charge", "Battery charge", .battery)
+    add("Track free disk space", "Free disk space", .diskFree)
     add("Graph disk reads per second", "Disk reads", .diskRead)
     add("Watch total CPU load", "CPU load", .cpu)
     add("Watch a number from a JSON log", "JSON measurement", .fileValue)

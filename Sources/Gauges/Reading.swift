@@ -35,6 +35,7 @@ struct Reading: Codable, Identifiable {
   var traffic: TrafficSample? = nil
   var external: [String: Double]? = nil
   var storageWarning: String? = nil
+  var diskCapacity: Double? = nil
   let diskFree: Double?, diskRead: Double?, diskWrite: Double?, gpu: Double?, battery: Double?
 }
 enum Paths {

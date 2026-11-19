@@ -65,19 +65,41 @@ final class TrafficSampler {
     previous = next
   }
 }
+struct NetworkRateRow: View {
+  let name: String
+  let down, up: Double?
+  let labelColor: Color
+
+  private func column(_ arrow: String, _ value: Double?) -> some View {
+    let parts = rate(value).split(separator: " ", maxSplits: 1)
+    return HStack(alignment: .firstTextBaseline, spacing: 3) {
+      Text(arrow)
+      Text(parts.first.map(String.init) ?? "—").monospacedDigit().frame(
+        width: 36, alignment: .trailing)
+      Text(parts.dropFirst().first.map(String.init) ?? "").frame(width: 31, alignment: .leading)
+    }.fixedSize()
+  }
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(name).lineLimit(1).truncationMode(.middle).foregroundStyle(labelColor)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      column("↓", down)
+      column("↑", up)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text("\(name), download \(rate(down)), upload \(rate(up))"))
+  }
+}
+
 struct NetworkProcesses: View {
-  let sample: TrafficSample?, time: Date
+  let sample: TrafficSample?, time: Date, ink: Color
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
       Text("Traffic by process · external interfaces").font(.caption).foregroundStyle(.secondary)
       if let sample, time.timeIntervalSince(sample.date) < 18 {
         ForEach(sample.rows) { r in
-          HStack {
-            Text(r.name).lineLimit(1)
-            Spacer()
-            Text("↓ " + rate(r.down))
-            Text("↑ " + rate(r.up)).frame(minWidth: 80, alignment: .trailing)
-          }.monospacedDigit()
+          NetworkRateRow(name: r.name, down: r.down, up: r.up, labelColor: ink)
         }
         Text("Measured " + timeFormat.string(from: sample.date)).font(.caption2).foregroundStyle(
           .secondary)

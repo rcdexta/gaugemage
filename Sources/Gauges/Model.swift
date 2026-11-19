@@ -7,6 +7,7 @@ struct SavedGauge: Identifiable {
 }
 
 final class Model: ObservableObject {
+  static let builtInSignals = ["CPU", "Network", "Memory", "Disk Space"]
   @Published var history = [Reading]()
   @Published var selection: Date?
   @Published var view = "CPU"
@@ -241,6 +242,9 @@ final class Model: ObservableObject {
         r.links?.isEmpty == true ? "No active network links" : "Traffic on " + r.networkLabel,
         label + " · ↓ " + rate(r.rx) + " · ↑ " + rate(r.tx)
       )
+    }
+    if view == "Disk Space", let free = r.diskFree {
+      return ("Startup storage", label + " · " + bytes(free) + " free")
     }
     if view == "Memory", let big = r.processes.max(by: { $0.resident < $1.resident }) {
       return (
