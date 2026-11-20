@@ -2,6 +2,10 @@
 
 A native macOS menu bar monitor. CPU and Network are pinned on first launch. Disk Space shows startup storage capacity, free-space history, and disk throughput. Pin it in Settings to keep free space in the menu bar. Click either item to inspect a live reading, scrub recent history, or see which processes contributed. The first row reports the most pressing measured condition at the selected time.
 
+The CPU inspector groups one minute of per-core activity by hardware cluster and shows GPU utilization alongside it. Supported Apple Silicon counters supply each cluster’s active-time average clock speed. In Settings, choose per-core menu bars or total CPU history.
+
+Click the small window icon on a chart to float it, or drag the icon to place it beside another app. Floating chip, GPU, network, and gauge windows follow the live recorder while the inspector is closed or scrubbed into history. Move their edges together to snap them into alignment.
+
 ## Build and run
 
 Requires macOS 14 or later and a Swift toolchain supporting the package in this repository. From this directory:

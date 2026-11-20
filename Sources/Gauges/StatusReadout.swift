@@ -23,21 +23,23 @@ enum StatusReadout {
     image.isTemplate = true
     return image
   }
-  static func cpu(_ title: String, points: [Double]) -> NSImage {
+  static func cpu(_ title: String, points: [Double], perCore: Bool) -> NSImage {
     let digits = line(title, cpuFont)
     let w = max(width(line("99%", cpuFont)), width(digits))
-    return image(28 + 3 + w) { ctx in
+    let chartWidth: CGFloat = perCore ? min(96, max(28, CGFloat(points.count) * 2)) : 28
+    let pitch = chartWidth / CGFloat(perCore ? max(1, points.count) : 20)
+    return image(chartWidth + 3 + w) { ctx in
       ctx.setFillColor(NSColor.black.withAlphaComponent(0.22).cgColor)
-      ctx.fill(CGRect(x: 0, y: 4, width: 28, height: 12))
+      ctx.fill(CGRect(x: 0, y: 4, width: chartWidth, height: 12))
       ctx.setFillColor(NSColor.black.cgColor)
-      for (i, v) in points.suffix(20).enumerated() {
+      for (i, v) in points.enumerated() {
         ctx.fill(
           CGRect(
-            x: CGFloat(i + max(0, 20 - points.count)) * 1.4, y: 4,
-            width: 1, height: max(1, (min(100, max(0, v)) * 0.12).rounded())))
+            x: CGFloat(i + (perCore ? 0 : max(0, 20 - points.count))) * pitch, y: 4,
+            width: max(pitch * 0.68, 0.3), height: max(1, (min(100, max(0, v)) * 0.12).rounded())))
       }
       ctx.textPosition = CGPoint(
-        x: 31 + w - width(digits), y: (10 - cpuFont.capHeight / 2).rounded(.down))
+        x: chartWidth + 3 + w - width(digits), y: (10 - cpuFont.capHeight / 2).rounded(.down))
       CTLineDraw(digits, ctx)
     }
   }

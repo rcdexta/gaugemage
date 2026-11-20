@@ -14,6 +14,7 @@ struct Reading: Codable, Identifiable {
   var links: [LinkReading]? = nil
   // nil means this recording has no route metadata. An empty name means no default route.
   var defaultDevice: String? = nil
+  var clusterMHz: [String: Double]? = nil
   private var routedLink: LinkReading? { links?.first { $0.device == defaultDevice } }
   var routeLabel: String? {
     guard let defaultDevice else { return nil }

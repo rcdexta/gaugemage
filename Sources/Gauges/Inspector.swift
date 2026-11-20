@@ -116,6 +116,7 @@ struct Inspector: View {
   private var skin: InstrumentTheme { InstrumentTheme(model.palette, dark: scheme == .dark) }
   @ObservedObject var model: Model
   let settings: () -> Void, quit: () -> Void
+  let detach: (Instrument, NSPoint?) -> Void
   @State private var draft: Recipe?
   @State private var editID: String?
   @State private var editing = false
@@ -413,11 +414,15 @@ struct Inspector: View {
       Text(value).monospacedDigit().lineLimit(2)
     }
   }
+  private func handle(_ instrument: Instrument) -> some View {
+    TearOffHandle(instrument: instrument, detach: detach).frame(width: 19, height: 17)
+  }
   @ViewBuilder private func chart(_ recipe: Recipe, _ r: Reading) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
         Text(recipe.title).bold()
         Spacer()
+        handle(.gauge(recipe))
         Button(model.selection == nil ? "Live" : "Return to live") { model.selection = nil }
           .foregroundStyle(skin.trace)
       }
@@ -458,17 +463,13 @@ struct Inspector: View {
     info(
       "User / system / idle",
       pct(r.user) + "  /  " + pct(r.system) + "  /  " + pct(max(0, 100 - r.cpu)))
-    HStack(spacing: 2) {
-      Text("Cores").font(.caption)
-      ForEach(Array(r.cores.enumerated()), id: \.offset) { i, v in
-        GeometryReader { geo in
-          ZStack(alignment: .bottom) {
-            Rectangle().fill(.secondary.opacity(0.16))
-            Rectangle().fill(skin.trace).frame(height: max(1, geo.size.height * v / 100))
-          }
-        }.frame(height: 18).help("Core \(i+1): " + pct(v))
-      }
+    HStack {
+      Text(ChipHardware.current.name).font(skin.heading)
+      Spacer()
+      Text("60 s").font(.caption).foregroundStyle(skin.muted)
+      handle(.chip)
     }
+    ChipView(frames: model.history, reading: r, skin: skin, detach: detach)
     if let peak = model.history.max(by: { $0.cpu < $1.cpu }) {
       Button("Peak " + pct(peak.cpu) + " at " + timeFormat.string(from: peak.date) + "  ›") {
         model.selection = peak.date
@@ -525,6 +526,7 @@ struct Inspector: View {
       HStack {
         Text("Network throughput").bold()
         Spacer()
+        handle(.network)
         Button(model.selection == nil ? "Live" : "Return to live") { model.selection = nil }
       }
       HStack {

@@ -6,7 +6,8 @@ let package = Package(
   platforms: [.macOS(.v14)],
   products: [.executable(name: "GaugeMage", targets: ["Gauges"])],
   targets: [
-    .target(name: "MacProbe", linkerSettings: [.linkedFramework("IOKit")]),
+    .target(
+      name: "MacProbe", linkerSettings: [.linkedFramework("IOKit"), .linkedLibrary("IOReport")]),
     .executableTarget(name: "Gauges", dependencies: ["MacProbe"]),
     .testTarget(name: "GaugesTests", dependencies: ["Gauges"]),
   ]

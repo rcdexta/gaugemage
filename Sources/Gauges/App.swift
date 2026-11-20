@@ -41,6 +41,10 @@ struct Preferences: View {
 
         }
         section("Pinned signals") {
+          Picker("CPU graph", selection: $model.coreMenu) {
+            Text("Per-core load").tag(true)
+            Text("Total load history").tag(false)
+          }
           ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in
             Toggle(
               model.recipes.first { $0.id == key }?.recipe.title ?? key,
@@ -82,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   let model = Model()
   private var status = [String: NSStatusItem](), ordered = [String](),
     tokens = Set<AnyCancellable>()
+  private lazy var instruments = InstrumentWindows(model: model)
   private var settingsWindow: NSWindow?
   private let popover = NSPopover()
   private var host: NSHostingController<Inspector>?
@@ -162,12 +167,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       switch key {
       case "CPU":
         title = last.map { String(format: "%.0f%%", $0.cpu) } ?? "…"
-        let points = model.history.suffix(20).map(\.cpu)
+        let points = model.coreMenu ? last?.cores ?? [] : model.history.suffix(20).map(\.cpu)
         let label = (model.stale ? "· " : "") + title
-        if label != lastCPUText || points != lastCPU || b.image == nil {
-          lastCPUText = label
+        if label + String(model.coreMenu) != lastCPUText || points != lastCPU || b.image == nil {
+          lastCPUText = label + String(model.coreMenu)
           lastCPU = points
-          b.image = StatusReadout.cpu(label, points: points)
+          b.image = StatusReadout.cpu(label, points: points, perCore: model.coreMenu)
           b.imagePosition = .imageOnly
         }
       case "Network":
@@ -230,7 +235,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let vc = NSHostingController(
       rootView: Inspector(
         model: model, settings: { [weak self] in self?.openSettings() },
-        quit: { NSApp.terminate(nil) }))
+        quit: { NSApp.terminate(nil) },
+        detach: { [weak self] gauge, point in
+          self?.instruments.show(gauge, at: point)
+        }))
     host = vc
     popover.contentViewController = vc
     popover.contentSize = NSSize(width: 545, height: 610)

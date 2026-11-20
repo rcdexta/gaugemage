@@ -38,6 +38,8 @@ private func batteryLevel() -> Double? {
 }
 
 final class Sampler {
+  private let clocks = gm_clocks_open()
+  deinit { gm_clocks_close(clocks) }
   private var previousTicks = [UInt32](), previousTime = ProcessInfo.processInfo.systemUptime
   private var previousProcs = [Int32: (UInt64, UInt64)]()
   private let network = NetworkLinks()
@@ -47,6 +49,7 @@ final class Sampler {
   private static func procCount() -> Int32 { proc_listallpids(nil, 0) }
   func sample() -> Reading? {
     let now = ProcessInfo.processInfo.systemUptime
+    let clusterMHz = gm_clocks_sample(clocks) as? [String: Double]
     let elapsed = now - previousTime
     previousTime = now
     var ticks = [UInt32](repeating: 0, count: 4 * 256)
@@ -118,7 +121,7 @@ final class Sampler {
       received: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.received) },
       sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
-      defaultDevice: defaultDevice,
+      defaultDevice: defaultDevice, clusterMHz: clusterMHz,
       traffic: traffic.latest(), external: files.latest(), diskCapacity: capacity, diskFree: free,
       diskRead: diskR,
       diskWrite: diskW,

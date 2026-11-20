@@ -14,6 +14,9 @@ final class Model: ObservableObject {
   @Published var recipes = [SavedGauge]()
   @Published var issue: String?
   @Published var stale = true
+  @Published var coreMenu: Bool {
+    didSet { UserDefaults.standard.set(coreMenu, forKey: "coreMenu") }
+  }
   @Published var pins: [String] { didSet { UserDefaults.standard.set(pins, forKey: "pins") } }
   @Published var palette: String {
     didSet { UserDefaults.standard.set(palette, forKey: "palette") }
@@ -37,6 +40,7 @@ final class Model: ObservableObject {
   }
   init() {
     let d = UserDefaults.standard
+    coreMenu = d.object(forKey: "coreMenu") as? Bool ?? true
     pins = d.stringArray(forKey: "pins") ?? ["CPU", "Network"]
     palette = d.string(forKey: "palette") ?? "Phosphor"
     appearance = d.string(forKey: "appearance") ?? "System"

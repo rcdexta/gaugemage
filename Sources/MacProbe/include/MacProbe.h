@@ -14,3 +14,9 @@ typedef struct {
   int pressure;
 } GMMemory;
 GMMemory gm_memory(void);
+
+#include <CoreFoundation/CoreFoundation.h>
+typedef struct GMClocks GMClocks;
+GMClocks *gm_clocks_open(void);
+void gm_clocks_close(GMClocks *source);
+CFDictionaryRef gm_clocks_sample(GMClocks *source) CF_RETURNS_RETAINED;
