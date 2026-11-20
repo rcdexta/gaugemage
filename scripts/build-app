@@ -1,8 +1,8 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h:h}"
-swift build -c release
-bin=$(swift build -c release --show-bin-path)
+swift build -c release --arch arm64
+bin=$(swift build -c release --arch arm64 --show-bin-path)
 bundle="$PWD/.build/GaugeMage.app"
 mkdir -p "$bundle/Contents/MacOS"
 cp "$bin/GaugeMage" "$bundle/Contents/MacOS/GaugeMage"

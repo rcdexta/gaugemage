@@ -1,5 +1,9 @@
 import AppKit
 
+#if !arch(arm64)
+  #error("GaugeMage requires an Apple Silicon Mac (arm64).")
+#endif
+
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--sampler",
   let pid = Int32(CommandLine.arguments[2])
 {
