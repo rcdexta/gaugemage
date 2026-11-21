@@ -47,7 +47,7 @@ final class Model: ObservableObject {
     cpuMenuStyle =
       d.string(forKey: "cpuMenuStyle") ?? (d.object(forKey: "coreMenu") as? Bool).map {
         $0 ? "Cores" : "History"
-      } ?? "Clusters"
+      } ?? "Cores"
     pins = d.stringArray(forKey: "pins") ?? ["CPU", "Network"]
     palette = d.string(forKey: "palette") ?? "Phosphor"
     appearance = d.string(forKey: "appearance") ?? "System"

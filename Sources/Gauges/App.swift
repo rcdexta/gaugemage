@@ -42,8 +42,8 @@ struct Preferences: View {
         }
         section("Pinned signals") {
           Picker("CPU graph", selection: $model.cpuMenuStyle) {
+            Text("One bar per core").tag("Cores")
             Text("Cluster load").tag("Clusters")
-            Text("Per-core load").tag("Cores")
             Text("Total load history").tag("History")
           }
           ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in

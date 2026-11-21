@@ -28,7 +28,7 @@ enum StatusReadout {
     let w = width(line("· 100%", cpuFont))
     let perCore = style != "History"
     let chartWidth: CGFloat =
-      style == "Clusters" ? 18 : perCore ? min(96, max(28, CGFloat(coreCount) * 2)) : 28
+      style == "Clusters" ? 18 : perCore ? CGFloat(coreCount) * 3 : 28
     let pitch = chartWidth / CGFloat(perCore ? max(1, points.count) : 20)
     return image(chartWidth + 3 + w) { ctx in
       ctx.setFillColor(NSColor.black.withAlphaComponent(0.22).cgColor)
@@ -38,7 +38,7 @@ enum StatusReadout {
         ctx.fill(
           CGRect(
             x: CGFloat(i + (perCore ? 0 : max(0, 20 - points.count))) * pitch, y: 4,
-            width: max(pitch * 0.68, 0.3), height: max(1, (min(100, max(0, v)) * 0.12).rounded())))
+            width: style == "Cores" ? max(1, pitch - 1) : max(pitch * 0.68, 0.3), height: max(1, (min(100, max(0, v)) * 0.12).rounded())))
       }
       ctx.textPosition = CGPoint(
         x: chartWidth + 3 + w - width(digits), y: (10 - cpuFont.capHeight / 2).rounded(.down))
