@@ -50,8 +50,16 @@ struct TearOffHandle: NSViewRepresentable {
     return b
   }
   func updateNSView(_ b: Handle, context: Context) {
+    if instrument == .chip {
+      b.title = " Float chip meter"
+      b.imagePosition = .imageLeading
+      b.bezelStyle = .rounded
+      b.isBordered = true
+      b.controlSize = .small
+    }
+    b.font = .systemFont(ofSize: 11, weight: .medium)
     b.toolTip = "Click or drag to float " + instrument.title
-    b.setAccessibilityLabel("Float " + instrument.title)
+    b.setAccessibilityLabel(instrument == .chip ? "Float chip meter" : "Float " + instrument.title)
     b.show = { point in detach(instrument, point) }
   }
 }
@@ -59,17 +67,40 @@ struct TearOffHandle: NSViewRepresentable {
 struct FloatingInstrument: View {
   @ObservedObject var model: Model
   let instrument: Instrument
+  var inspect: () -> Void = {}
+  var close: (() -> Void)? = nil
   @Environment(\.colorScheme) private var scheme
   var body: some View {
     let skin = InstrumentTheme(model.palette, dark: scheme == .dark)
     VStack(alignment: .leading, spacing: 6) {
       if let r = model.latest {
         if model.stale {
-          Text("Recorder overdue · " + timeFormat.string(from: r.date))
-            .font(.caption).foregroundStyle(skin.secondary)
+          HStack {
+            Text(
+              "Last sample \(max(0, Int((model.chipEnd ?? Date()).timeIntervalSince(r.date)))) s ago"
+            ).bold()
+            Spacer()
+            Text("Values from " + timeFormat.string(from: r.date))
+          }.font(.caption).monospacedDigit().padding(4).foregroundStyle(skin.paper).background(
+            skin.ink)
         }
         switch instrument {
-        case .chip: ChipView(frames: model.history, reading: r, skin: skin)
+        case .chip:
+          ChipView(
+            frames: model.history, reading: r, skin: skin, end: model.chipEnd, stale: model.stale,
+            close: close
+          )
+          .contextMenu { if let close { Button("Close chip meter", action: close) } }
+          if !model.stale, let finding = model.chipFinding {
+            HStack {
+              VStack(alignment: .leading) {
+                Text((skin.name == "Phosphor" ? "WARN · " : "") + finding.title).bold()
+                if !finding.detail.isEmpty { Text("Top CPU · " + finding.detail).lineLimit(1) }
+              }
+              Spacer()
+              Button("Inspect ›", action: inspect)
+            }.font(.caption).padding(4).foregroundStyle(skin.paper).background(skin.ink)
+          }
         case .network:
           Text("↓ " + rate(r.rx) + "    ↑ " + rate(r.tx)).monospacedDigit()
           NetworkTrace(frames: model.history, selected: r.date, skin: skin, scrub: { _ in })
@@ -85,27 +116,48 @@ struct FloatingInstrument: View {
       } else {
         Text("Waiting for recorder…")
       }
-    }.padding(9).frame(width: instrument == .chip ? 360 : 290, alignment: .leading)
+    }.padding(.horizontal, instrument == .chip ? 8 : 9).padding(
+      .vertical, instrument == .chip ? 7 : 9
+    ).frame(width: instrument == .chip ? 360 : 290, alignment: .leading)
       .font(.system(size: 12, design: skin.design)).foregroundStyle(skin.ink).background(skin.paper)
   }
+}
+
+private final class MeterPanel: NSPanel {
+  override var canBecomeKey: Bool { true }
 }
 
 final class InstrumentWindows: NSObject, NSWindowDelegate {
   private let model: Model
   private var meters: [(Instrument, NSPanel)] = []
-  init(model: Model) { self.model = model }
+  private let inspect: () -> Void
+  init(model: Model, inspect: @escaping () -> Void = {}) {
+    self.model = model
+    self.inspect = inspect
+  }
 
   func show(_ instrument: Instrument, at point: NSPoint?) {
     let panel: NSPanel
     if let existing = meters.first(where: { $0.0 == instrument }) {
       panel = existing.1
     } else {
-      panel = NSPanel(
+      panel = MeterPanel(
         contentRect: .zero, styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
         backing: .buffered, defer: false)
+      if instrument == .chip {
+        panel.styleMask = [.borderless, .closable, .nonactivatingPanel]
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+      }
       panel.title = instrument.title
       let host = NSHostingController(
-        rootView: FloatingInstrument(model: model, instrument: instrument))
+        rootView: FloatingInstrument(
+          model: model, instrument: instrument, inspect: inspect,
+          close: { [weak panel] in panel?.close() }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: instrument == .chip ? 8 : 0)))
+      host.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
       panel.contentViewController = host
       panel.setContentSize(host.view.fittingSize)
       panel.level = .floating

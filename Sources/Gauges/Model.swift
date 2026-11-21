@@ -14,8 +14,12 @@ final class Model: ObservableObject {
   @Published var recipes = [SavedGauge]()
   @Published var issue: String?
   @Published var stale = true
-  @Published var coreMenu: Bool {
-    didSet { UserDefaults.standard.set(coreMenu, forKey: "coreMenu") }
+  // Only advance the chart without a new reading when a sampler tick is missing.
+  @Published private(set) var chipEnd: Date?
+  private(set) var chipFinding:
+    (core: Int, title: String, detail: String, date: Date, sample: Date)?
+  @Published var cpuMenuStyle: String {
+    didSet { UserDefaults.standard.set(cpuMenuStyle, forKey: "cpuMenuStyle") }
   }
   @Published var pins: [String] { didSet { UserDefaults.standard.set(pins, forKey: "pins") } }
   @Published var palette: String {
@@ -40,7 +44,10 @@ final class Model: ObservableObject {
   }
   init() {
     let d = UserDefaults.standard
-    coreMenu = d.object(forKey: "coreMenu") as? Bool ?? true
+    cpuMenuStyle =
+      d.string(forKey: "cpuMenuStyle") ?? (d.object(forKey: "coreMenu") as? Bool).map {
+        $0 ? "Cores" : "History"
+      } ?? "Clusters"
     pins = d.stringArray(forKey: "pins") ?? ["CPU", "Network"]
     palette = d.string(forKey: "palette") ?? "Phosphor"
     appearance = d.string(forKey: "appearance") ?? "System"
@@ -60,7 +67,12 @@ final class Model: ObservableObject {
     launchWorker()
     watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
       guard let self else { return }
-      let old = self.latest.map { Date().timeIntervalSince($0.date) > 8 } ?? true
+      let age = self.latest.map { Date().timeIntervalSince($0.date) } ?? 0
+      if age >= 3, let last = self.latest {
+        let end = last.date.addingTimeInterval(floor(age / 2) * 2)
+        if self.chipEnd != end { self.chipEnd = end }
+      }
+      let old = self.latest == nil || age >= 6
       if self.stale != old { self.stale = old }
       if self.worker?.isRunning != true && Date().timeIntervalSince(self.lastStart) > 4 {
         self.launchWorker()
@@ -101,7 +113,24 @@ final class Model: ObservableObject {
       for r in history + frames where r.date >= cutoff { unique[r.date] = r }
       history = unique.values.sorted { $0.date < $1.date }
     }
-    stale = latest.map { Date().timeIntervalSince($0.date) > 8 } ?? true
+    guard let last = latest else { return }
+    let age = max(0, Date().timeIntervalSince(last.date))
+    stale = age >= 6
+    chipEnd = last.date.addingTimeInterval(floor(age / 2) * 2)
+    if let hot = ChipMinute(frames: history, end: last.date).saturated {
+      let duration = hot.seconds == 60 ? "at least 60" : String(hot.seconds)
+      let top = last.processes.max(by: { $0.cpu < $1.cpu })
+      let detail = top.flatMap { row in
+        row.cpu * Double(last.cores.count) >= 90 ? row.name + " · " + pct(row.cpu) + " of Mac" : nil
+      }
+      let start = chipFinding?.core == hot.core ? chipFinding?.date : nil
+      chipFinding = (
+        hot.core, String(format: "Core %02d near 100%% for ", hot.core) + duration + " s",
+        detail ?? "", start ?? last.date, last.date
+      )
+    } else if let finding = chipFinding, last.date.timeIntervalSince(finding.date) >= 10 {
+      chipFinding = nil
+    }
   }
   private func launchWorker() {
     lastStart = Date()
@@ -210,19 +239,32 @@ final class Model: ObservableObject {
       )
     }
     if r.pressure == 2 {
-      return ("Elevated memory pressure", label + " · " + bytes(r.swap) + " swap")
+      return (
+        "Elevated memory pressure",
+        label + " · " + bytes(r.swap) + " swap · " + bytes(r.memory) + " used · CPU " + pct(r.cpu)
+      )
     }
     if let warning = last.storageWarning { return ("Recording history is incomplete", warning) }
     if let free = r.diskFree, free < 5e9 {
       return ("Startup disk space is low", label + " · " + bytes(free) + " available")
+    }
+    if view == "CPU" || view == "Overview", let finding = chipFinding,
+      selection == nil || finding.sample == r.date
+    {
+      return (
+        finding.title,
+        timeFormat.string(from: finding.sample)
+          + (finding.detail.isEmpty ? "" : " · Top measured CPU · " + finding.detail)
+      )
     }
     if selection == nil, view == "CPU" || view == "Overview", r.cpu < 65,
       let peak = history.max(by: { $0.cpu < $1.cpu }), peak.cpu >= 75, peak.cpu > r.cpu + 25,
       let leader = peak.processes.first
     {
       return (
-        "Recent CPU peak · " + leader.name,
-        timeFormat.string(from: peak.date) + " · " + pct(leader.cpu) + " of this Mac at the "
+        "Recent CPU peak · " + pct(peak.cpu),
+        timeFormat.string(from: peak.date) + " · " + leader.name + " measured at " + pct(leader.cpu)
+          + " of this Mac at the "
           + pct(peak.cpu) + " peak · now " + pct(r.cpu)
       )
     }

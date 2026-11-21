@@ -66,74 +66,275 @@ struct ChipHardware {
   }
 }
 
+extension CoreBank {
+  func clock(_ r: Reading) -> String {
+    guard let channel, let mhz = r.clusterMHz?[channel] else { return "—" }
+    return String(format: "%.2f GHz", mhz / 1000)
+  }
+  static let clockHelp = "Average clock while this cluster was active during the last sample."
+}
+
+struct ChipLayout {
+  struct Row {
+    let bank: CoreBank, ids: [Int], first: Bool
+    var gpu = false
+  }
+  let rows: [Row]
+  init(_ banks: [CoreBank]) {
+    var result = [Row]()
+    for bank in banks {
+      for start in stride(from: 0, to: bank.ids.count, by: 6) {
+        result.append(
+          Row(bank: bank, ids: Array(bank.ids.dropFirst(start).prefix(6)), first: start == 0))
+      }
+    }
+    if let host = result.firstIndex(where: { $0.ids.count <= 4 }) {
+      result[host].gpu = true
+    } else {
+      result.append(
+        Row(bank: CoreBank(title: "", channel: nil, ids: []), ids: [], first: false, gpu: true))
+    }
+    rows = result
+  }
+}
+
+struct ChipMinute {
+  let slots: [Reading?]
+  let missingSeconds: Int?
+  init(frames: [Reading], end: Date) {
+    var result = [Reading?](repeating: nil, count: 30)
+    var missing: Int?
+    var newer: Reading?
+    for frame in frames.reversed() where frame.date <= end {
+      let age = end.timeIntervalSince(frame.date)
+      if let newer, missing == nil {
+        let skipped = Int((newer.date.timeIntervalSince(frame.date) / 2).rounded()) - 1
+        if skipped >= 3 { missing = skipped * 2 }
+      }
+      let i = 29 - Int((age / 2).rounded())
+      guard i >= 0 else { break }
+      if result[i] == nil { result[i] = frame }
+      newer = frame
+    }
+    slots = result
+    missingSeconds = missing
+  }
+
+  var saturated: (core: Int, seconds: Int)? {
+    guard let latest = slots.last ?? nil else { return nil }
+    for id in latest.cores.indices where latest.cores[id] >= 99.5 {
+      let run = slots.reversed().prefix { sample in
+        guard let sample, sample.session == latest.session, sample.cores.indices.contains(id) else {
+          return false
+        }
+        return sample.cores[id] >= 99.5
+      }
+      if run.count >= 15 { return (id, run.count * 2) }
+    }
+    return nil
+  }
+}
+
+struct ChipStrip: View {
+  let values: [Double?], skin: InstrumentTheme, gpu: Bool
+  var body: some View {
+    Canvas { ctx, size in
+      let w = size.width / 30
+      let h = size.height
+      let color = gpu ? skin.secondary : skin.trace
+      if skin.name == "Cobalt" || skin.name == "Ember" {
+        var grid = Path()
+        for y in [0.25, 0.5, 0.75] {
+          grid.move(to: .init(x: 0, y: h * y))
+          grid.addLine(to: .init(x: size.width, y: h * y))
+        }
+        ctx.stroke(
+          grid, with: .color(skin.rule.opacity(0.62)),
+          style: StrokeStyle(lineWidth: 1, dash: skin.name == "Ember" ? [1, 2] : []))
+      }
+      var ink = Path()
+      var zero = Path()
+      var trace = Path()
+      var lastPoint: CGPoint?
+      for (i, sample) in values.enumerated() {
+        guard let sample else {
+          lastPoint = nil
+          continue
+        }
+        let x = CGFloat(i) * w
+        let value = min(100, max(0, sample))
+        let height = max(1, value * h / 100)
+        if value == 0 { zero.addRect(.init(x: x, y: h - 1, width: w, height: 1)) }
+        switch skin.name {
+        case "Cobalt":
+          let left = CGPoint(x: x, y: h - max(0.7, min(h - 0.7, height)))
+          let mid = CGPoint(x: x + w / 2, y: left.y)
+          trace.move(to: lastPoint ?? left)
+          trace.addLine(to: mid)
+          if i == values.count - 1 || values[i + 1] == nil {
+            trace.addLine(to: .init(x: x + w, y: mid.y))
+          }
+          lastPoint = mid
+        case "Phosphor":
+          // Share the four-second mark only when both samples exist.
+          let pair = i - i % 2
+          let twin = pair + (1 - i % 2)
+          let paired = values.indices.contains(twin) && values[twin] != nil
+          if paired && i != pair { continue }
+          let peak = max(value, paired ? values[twin] ?? 0 : 0)
+          if peak > 0 {
+            let bar = ceil(peak / 10) * h / 10
+            let span = paired ? 2 * w : w
+            ink.addRect(.init(x: x + span * 0.12, y: h - bar, width: span * 0.76, height: bar))
+          }
+        case "Ember":
+          if value > 0 {
+            ink.addRect(
+              .init(x: x + w * 0.22, y: h - height, width: max(1, w * 0.5), height: height))
+          }
+        default:
+          if value > 0 { ink.addRect(.init(x: x, y: h - height, width: w, height: height)) }
+        }
+      }
+      ctx.fill(ink, with: .color(color))
+      ctx.stroke(trace, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+      ctx.fill(zero, with: .color(skin.muted))
+    }.accessibilityHidden(true)
+  }
+}
+
 struct ChipView: View {
   let frames: [Reading], reading: Reading, skin: InstrumentTheme
-  var detach: ((Instrument, NSPoint?) -> Void)? = nil
+  var end: Date? = nil
+  var stale = false, mini = false, selected = false
+  var close: (() -> Void)?
+
   private let chip = ChipHardware.current
-  var body: some View {
-    let end = reading.date
-    let endIndex = frames.lastIndex { $0.date <= end }.map { $0 + 1 } ?? 0
-    let recent = frames[..<endIndex].suffix(32).drop { end.timeIntervalSince($0.date) > 60 }
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(chip.groups(for: reading.cores.count), id: \.title) { bank in
-        HStack {
-          Text(bank.title).bold()
-          Text("· " + String(bank.ids.count) + " cores").foregroundStyle(skin.muted)
-          Spacer()
-          if let ch = bank.channel, let mhz = reading.clusterMHz?[ch] {
-            Text(String(format: "%.2f GHz", mhz / 1000)).monospacedDigit()
-              .help("Mean clock speed while this cluster was active during the sample")
-          }
-        }.font(.caption)
-        let columns = min(6, max(1, bank.ids.count))
-        LazyVGrid(
-          columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: columns), spacing: 3
-        ) {
-          ForEach(bank.ids, id: \.self) { id in
-            VStack(alignment: .leading, spacing: 1) {
-              HStack(spacing: 1) {
-                Text(String(format: "%02d", id)).foregroundStyle(skin.muted)
-                Spacer(minLength: 0)
-                Text(String(format: "%.0f%%", reading.cores[id]))
-              }.font(.system(size: 9, design: .monospaced))
-              strip(
-                recent, end: end,
-                color: bank.channel?.hasPrefix("E") == true ? skin.secondary : skin.trace
-              ) { frame in
-                frame.cores.indices.contains(id) ? frame.cores[id] : nil
-              }.frame(height: 13)
-            }.padding(3).background(skin.well)
-              .accessibilityElement(children: .ignore).accessibilityLabel(
-                "Core \(id), " + pct(reading.cores[id]))
-          }
-        }
-      }
-      HStack(spacing: 7) {
-        Text(chip.gpuCores.map { "\($0)-core GPU" } ?? "GPU").bold()
-        strip(recent, end: end, color: skin.secondary) { $0.gpu }.frame(height: 14)
-        Text(pct(reading.gpu)).monospacedDigit()
-        if let detach {
-          TearOffHandle(
-            instrument: .gauge(Recipe(title: "GPU utilization", sensor: .gpu)), detach: detach
-          ).frame(width: 19, height: 17)
-        }
-      }.font(.caption)
-    }
+  private var cw: CGFloat { mini ? 28 : 54 }
+  private var gap: CGFloat { mini ? 3 : 4 }
+  private var muted: Color { stale ? skin.muted : skin.ink }
+  private func whole(_ v: Double?) -> String { v.map { String(format: "%.0f%%", $0) } ?? "—" }
+  private func label(_ s: String, size: CGFloat) -> some View {
+    Text(skin.name == "Phosphor" ? s.uppercased() : s)
+      .font(.system(size: size, weight: .semibold, design: skin.design))
+      .italic(skin.name == "Ember").lineLimit(1)
   }
-  private func strip(
-    _ frames: ArraySlice<Reading>, end: Date, color: Color,
-    value: @escaping (Reading) -> Double?
-  ) -> some View {
-    Canvas { ctx, size in
-      let width = max(1, size.width / 30 - 0.5)
-      for frame in frames {
-        guard let v = value(frame) else { continue }
-        let x = (1 + frame.date.timeIntervalSince(end) / 60) * (size.width - width)
-        let height = max(1, min(100, max(0, v)) / 100 * size.height)
-        ctx.fill(
-          Path(CGRect(x: x, y: size.height - height, width: width, height: height)),
-          with: .color(color))
+
+  var body: some View {
+    let minute = ChipMinute(frames: frames, end: end ?? reading.date)
+    let layout = ChipLayout(chip.groups(for: reading.cores.count))
+    VStack(alignment: .leading, spacing: mini ? 3 : 4) {
+      HStack(spacing: 5) {
+        label(mini ? skin.name : chip.name, size: mini ? 11 : 12)
+        Text(pct(reading.cpu)).bold().monospacedDigit().foregroundStyle(
+          skin.name == "Graphite" && !stale ? skin.paper : muted
+        ).padding(.horizontal, 3).background(skin.name == "Graphite" && !stale ? skin.ink : .clear)
+        Spacer(minLength: 1)
+        if let close {
+          Button(action: close) { Image(systemName: "xmark.circle.fill") }
+            .foregroundStyle(skin.muted).buttonStyle(.plain).keyboardShortcut(
+              "w", modifiers: .command
+            ).accessibilityLabel("Close chip meter").help("Close chip meter")
+        }
+        if mini && selected {
+          Image(systemName: "checkmark").accessibilityHidden(true)
+        } else if !mini && !stale {
+          if let seconds = minute.missingSeconds {
+            Text("Resumed · \(seconds) s missing").foregroundStyle(skin.muted)
+          }
+          HStack(spacing: 3) {
+            RoundedRectangle(cornerRadius: skin.name == "Phosphor" || skin.name == "Cobalt" ? 0 : 3)
+              .fill(skin.trace).frame(width: 5, height: 5)
+            Text("Live")
+          }
+        }
+      }.font(.system(size: mini ? 10 : 11, design: skin.design))
+      Rectangle().fill(skin.name == "Graphite" ? skin.ink : skin.rule).frame(
+        height: skin.name == "Graphite" ? 2 : 1)
+      ForEach(Array(layout.rows.prefix(mini ? 1 : layout.rows.count).enumerated()), id: \.offset) {
+        index, row in
+        if index > 0 && row.first { Rectangle().fill(skin.rule).frame(height: 1) }
+        bankRow(row, minute)
       }
-    }
+      if !mini {
+        HStack {
+          Spacer()
+          VStack(spacing: 1) {
+            Rectangle().frame(height: 1)
+            HStack {
+              Text("−60 s")
+              Spacer()
+              Text("now")
+            }
+          }.frame(width: cw).font(.system(size: 9, design: .monospaced)).foregroundStyle(skin.muted)
+        }
+      }
+    }.font(.system(size: 10, design: skin.design)).foregroundStyle(skin.ink)
+      .frame(width: 6 * cw + 5 * gap, alignment: .leading)
+      .fontWidth(skin.name == "Cobalt" ? .condensed : .standard)
+  }
+
+  private func bankRow(_ row: ChipLayout.Row, _ minute: ChipMinute) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      if row.first || row.gpu {
+        HStack(spacing: gap) {
+          HStack(spacing: 3) {
+            if row.first {
+              label(row.bank.title, size: mini ? 9 : 10.5)
+              if !mini { Text("\(row.bank.ids.count) cores").foregroundStyle(skin.muted) }
+              Spacer(minLength: 1)
+              if !mini {
+                Text(row.bank.clock(reading)).monospacedDigit().foregroundStyle(skin.muted)
+                  .help(
+                    row.bank.channel.flatMap { reading.clusterMHz?[$0] } == nil
+                      ? "Clock unavailable" : CoreBank.clockHelp)
+              }
+            }
+          }.frame(width: row.gpu ? 4 * cw + 3 * gap : 6 * cw + 5 * gap, alignment: .leading)
+          if row.gpu {
+            label("GPU", size: mini ? 9 : 10.5)
+            if !mini, let count = chip.gpuCores {
+              Text("\(count)-core").foregroundStyle(skin.muted)
+            }
+          }
+        }
+      }
+      HStack(alignment: .bottom, spacing: gap) {
+        ForEach(row.ids, id: \.self) { id in
+          VStack(spacing: 1) {
+            HStack(spacing: 0) {
+              if !mini {
+                Text(String(format: "%02d", id)).font(.system(size: 9, design: .monospaced))
+                  .foregroundStyle(skin.muted)
+              }
+              Spacer(minLength: 0)
+              Text(whole(reading.cores[id])).font(
+                .system(size: mini ? 10 : 12, weight: .bold, design: skin.design)
+              )
+              .monospacedDigit().foregroundStyle(muted)
+            }.padding(.horizontal, mini ? 1 : 3)
+            strip(
+              minute.slots.map { r in
+                r.flatMap { $0.cores.indices.contains(id) ? $0.cores[id] : nil }
+              })
+          }.padding(.top, 2).frame(width: cw).background(skin.well)
+        }
+        if row.gpu {
+          ForEach(row.ids.count..<4, id: \.self) { _ in Color.clear.frame(width: cw, height: 1) }
+          Text(whole(reading.gpu)).bold().monospacedDigit().foregroundStyle(muted)
+            .font(.system(size: mini ? 11 : 15, design: skin.design)).frame(
+              width: cw, alignment: .trailing)
+          strip(minute.slots.map { $0?.gpu }, gpu: true).frame(width: cw)
+        }
+      }
+    }.accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        ([row.bank.title, "\(row.bank.ids.count) cores", row.first ? row.bank.clock(reading) : ""]
+          + row.ids.map { "Core \($0), " + whole(reading.cores[$0]) }
+          + (row.gpu ? ["GPU " + whole(reading.gpu)] : [])).joined(separator: ", "))
+  }
+  private func strip(_ values: [Double?], gpu: Bool = false) -> some View {
+    ChipStrip(values: values, skin: skin, gpu: gpu).opacity(stale ? 0.5 : 1)
+      .frame(height: mini ? 11 : 17).background(skin.well)
   }
 }

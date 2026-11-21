@@ -153,16 +153,32 @@ struct Inspector: View {
         }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("GaugeMage menu")
       }
       let finding = model.finding
-      VStack(alignment: .leading, spacing: 3) {
-        Text(finding.0).font(skin.heading)
-        Text(finding.1).font(.caption).foregroundStyle(skin.muted)
+      HStack {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(finding.0).font(skin.heading)
+          Text(finding.1).font(.caption).foregroundStyle(skin.muted)
+        }
+        Spacer()
+        if let r = model.selected, !model.stale {
+          if r.pressure >= 2, r.pressure >= 4 || r.thermal < 2, model.view != "Memory" {
+            Button("Memory ›") { navigate("Memory") }.buttonStyle(.bordered)
+          } else if r.thermal >= 2, r.pressure < 4, model.view != "Overview" {
+            Button("Overview ›") { navigate("Overview") }.buttonStyle(.bordered)
+          }
+        }
       }
       .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(
         skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
       HStack(spacing: 4) {
         ForEach(["Overview"] + Model.builtInSignals, id: \.self) { name in
-          Button(name) { navigate(name) }.buttonStyle(.bordered).tint(
-            model.view == name && draft == nil ? skin.trace : nil)
+          let active = model.view == name && draft == nil
+          Button {
+            navigate(name)
+          } label: {
+            Text(name).bold().padding(.horizontal, 8).padding(.vertical, 3)
+              .foregroundStyle(active ? skin.paper : skin.ink)
+              .background(active ? skin.ink : skin.well, in: RoundedRectangle(cornerRadius: 4))
+          }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
         }
         Spacer()
         if !model.recipes.isEmpty {
@@ -256,6 +272,8 @@ struct Inspector: View {
       Divider()
       if suggesting && !choices.isEmpty {
         VStack(alignment: .leading, spacing: 1) {
+          Text("Suggestions for " + model.view + " · run locally").font(.caption).foregroundStyle(
+            skin.muted)
           ForEach(Array(choices.enumerated()), id: \.element.id) { i, item in
             Button {
               preview(item.recipe)
@@ -300,7 +318,7 @@ struct Inspector: View {
       }.padding(7).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
       HStack {
         Text(model.stale ? "Recorder overdue" : "Local recorder").foregroundStyle(
-          model.stale ? Color.orange : .secondary)
+          model.stale ? skin.ink : skin.muted)
         Spacer()
         Text("2 s sampling · 15 min view · 24 h journal")
       }.font(.caption2)
@@ -415,16 +433,23 @@ struct Inspector: View {
     }
   }
   private func handle(_ instrument: Instrument) -> some View {
-    TearOffHandle(instrument: instrument, detach: detach).frame(width: 19, height: 17)
+    TearOffHandle(instrument: instrument, detach: detach).frame(
+      width: instrument == .chip ? 126 : 24, height: 28)
   }
-  @ViewBuilder private func chart(_ recipe: Recipe, _ r: Reading) -> some View {
+  @ViewBuilder private func chart(_ recipe: Recipe, _ r: Reading, chip: Bool = false) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
         Text(recipe.title).bold()
         Spacer()
         handle(.gauge(recipe))
-        Button(model.selection == nil ? "Live" : "Return to live") { model.selection = nil }
-          .foregroundStyle(skin.trace)
+        if model.selection != nil {
+          Text("Viewing " + timeFormat.string(from: r.date)).font(.caption).monospacedDigit()
+          Button("Return to live") { model.selection = nil }.buttonStyle(.bordered)
+        } else {
+          Text((model.stale ? "Last sample " : "Live ") + timeFormat.string(from: r.date))
+            .font(.caption).monospacedDigit().foregroundStyle(skin.muted)
+        }
+        if chip { handle(.chip) }
       }
       HStack {
         if recipe.sensor.percent, let amount = recipe.value(r) {
@@ -459,28 +484,65 @@ struct Inspector: View {
   }
   @ViewBuilder private func cpu(_ r: Reading) -> some View {
     chart(
-      Recipe(title: "CPU load", sensor: .cpu, chart: skin.name == "Phosphor" ? "bars" : "area"), r)
+      Recipe(title: "CPU load", sensor: .cpu, chart: skin.name == "Phosphor" ? "bars" : "area"), r,
+      chip: true)
     info(
       "User / system / idle",
       pct(r.user) + "  /  " + pct(r.system) + "  /  " + pct(max(0, 100 - r.cpu)))
     HStack {
       Text(ChipHardware.current.name).font(skin.heading)
       Spacer()
-      Text("60 s").font(.caption).foregroundStyle(skin.muted)
-      handle(.chip)
+      Text("Per-core history in chip meter").font(.caption).foregroundStyle(skin.muted)
     }
-    ChipView(frames: model.history, reading: r, skin: skin, detach: detach)
+    VStack(spacing: 2) {
+      ForEach(ChipHardware.current.groups(for: r.cores.count), id: \.title) { bank in
+        let average =
+          bank.ids.isEmpty ? nil : bank.ids.reduce(0) { $0 + r.cores[$1] } / Double(bank.ids.count)
+        clusterRow(
+          bank.title, count: "\(bank.ids.count) cores", value: average, clock: bank.clock(r))
+      }
+      HStack(spacing: 0) {
+        clusterRow(
+          "GPU", count: ChipHardware.current.gpuCores.map { "\($0)-core" } ?? "", value: r.gpu,
+          clock: ""
+        )
+        .overlay(alignment: .trailing) {
+          handle(.gauge(Recipe(title: "GPU utilization", sensor: .gpu)))
+        }
+      }
+    }
     if let peak = model.history.max(by: { $0.cpu < $1.cpu }) {
       Button("Peak " + pct(peak.cpu) + " at " + timeFormat.string(from: peak.date) + "  ›") {
         model.selection = peak.date
       }
     }
-    processTable(r.processes.sorted { $0.cpu > $1.cpu })
+    processTable(
+      r.processes.sorted { $0.cpu > $1.cpu },
+      title: "Measured contributors · " + timeFormat.string(from: r.date))
   }
-  private func processTable(_ rows: [ProcRow]) -> some View {
+  private func clusterRow(_ name: String, count: String, value: Double?, clock: String) -> some View
+  {
+    HStack(spacing: 7) {
+      HStack(spacing: 4) {
+        Text(name).bold()
+        Text(count).foregroundStyle(skin.muted)
+      }.frame(width: 172, alignment: .leading)
+      GeometryReader { geo in
+        ZStack(alignment: .leading) {
+          Rectangle().fill(skin.rule)
+          Rectangle().fill(skin.trace).frame(
+            width: geo.size.width * min(100, max(0, value ?? 0)) / 100)
+        }
+      }.frame(height: 4)
+      Text(pct(value)).bold().frame(width: 48, alignment: .trailing)
+      Text(clock).foregroundStyle(skin.muted).frame(width: 65, alignment: .trailing)
+        .help(clock == "—" ? "Clock unavailable" : CoreBank.clockHelp)
+    }.font(.system(size: 11, design: skin.design)).monospacedDigit().frame(height: 19)
+  }
+  private func processTable(_ rows: [ProcRow], title: String = "Process") -> some View {
     VStack(spacing: 0) {
       HStack {
-        Text("Process")
+        Text(title)
         Spacer()
         Text("PID").frame(width: 45, alignment: .trailing)
         Text("CPU · Mac").frame(width: 80, alignment: .trailing)

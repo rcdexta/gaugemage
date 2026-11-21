@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct InstrumentTheme {
-  static let names = ["Phosphor", "Cobalt", "Ember", "Graphite"]
+  static let names = ["Graphite", "Phosphor", "Cobalt", "Ember"]
   let name: String
   let paper, well, ink, muted, trace, secondary, rule: Color
   let design: Font.Design
@@ -13,28 +13,28 @@ struct InstrumentTheme {
     case "Cobalt":
       hex =
         dark
-        ? [0x1135a0, 0x0b2472, 0xf1f6ff, 0xc3d8ff, 0x72f6ff, 0xffb6e6, 0x4f70bc]
+        ? [0x133aa3, 0x0e2f8c, 0xeef4ff, 0xa3bdf0, 0x7cebff, 0xffffff, 0x3557b5]
         : [0xd8e9ff, 0xefF6ff, 0x102b72, 0x365994, 0x004fa6, 0x862460, 0x93b6e6]
       design = .default
       radius = 1
     case "Ember":
       hex =
         dark
-        ? [0x40232a, 0x2d191e, 0xffe8c6, 0xdfbeaa, 0xff9855, 0xffdb8f, 0x825348]
-        : [0xf0d6ad, 0xffedcb, 0x42271e, 0x704737, 0x9b3615, 0x804c14, 0xc49671]
+        ? [0xf3ead7, 0xeadbbf, 0x2a1d14, 0x6b5544, 0xc2511f, 0x6e3a1c, 0xc9b38e]
+        : [0xfcf6e9, 0xf2e5cd, 0x2a1d14, 0x6b5544, 0xae431a, 0x6e3a1c, 0xc9b38e]
       design = .serif
       radius = 9
     case "Graphite":
       hex =
         dark
-        ? [0x191919, 0x070707, 0xfafafa, 0xc4c4c4, 0xffffff, 0xbfbfbf, 0x696969]
+        ? [0x121212, 0x000000, 0xf2f2ef, 0xa2a29d, 0xededEa, 0xededEa, 0x34342f]
         : [0xf6f5f1, 0xffffff, 0x101010, 0x4b4a49, 0x111111, 0x535353, 0x999995]
       design = .default
       radius = 0
     default:
       hex =
         dark
-        ? [0x07160e, 0x020d06, 0xc6f8be, 0x96caa1, 0x76ff84, 0xf4d36f, 0x245e38]
+        ? [0x081009, 0x020602, 0xb9f6bf, 0x83b58a, 0x6ef07c, 0xffb547, 0x2c4e30]
         : [0xd7edcc, 0xecf9e4, 0x13351b, 0x3b6441, 0x155b27, 0x755718, 0x94b695]
       design = .monospaced
       radius = 2
@@ -80,54 +80,27 @@ struct InstrumentTheme {
 }
 
 struct ThemeTile: View {
-  let skin: InstrumentTheme, selected: Bool
+  let skin: InstrumentTheme, selected: Bool, model: Model
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack {
-        Text(skin.name).font(skin.heading)
-        Spacer()
-        if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(skin.trace) }
+    Group {
+      if let r = model.latest {
+        ChipView(
+          frames: model.history, reading: r, skin: skin, end: model.chipEnd,
+          stale: model.stale, mini: true, selected: selected)
+      } else {
+        VStack(alignment: .leading) {
+          Text(skin.name).font(skin.heading)
+          Text("Waiting for recorder…").font(.caption)
+        }
       }
-      HStack(spacing: 8) {
-        if skin.name == "Ember" {
-          EmberMeter(value: 48).scaleEffect(0.68).frame(width: 58, height: 30)
-        }
-        Text("48%").font(
-          .system(
-            size: skin.name == "Graphite" ? 25 : 20,
-            weight: skin.name == "Graphite" ? .black : .medium, design: skin.design)
-        ).monospacedDigit()
-        Canvas { ctx, s in
-          skin.drawGrid(ctx, s)
-          let vals: [CGFloat] = [
-            0.1, 0.13, 0.18, 0.12, 0.21, 0.67, 0.77, 0.55, 0.88, 0.42, 0.48, 0.48,
-          ]
-          var p = Path()
-          for (i, v) in vals.enumerated() {
-            let x = 3 + (s.width - 7) * CGFloat(i) / CGFloat(vals.count - 1)
-            let y = 4 + (s.height - 9) * (1 - v)
-            if skin.name == "Phosphor" {
-              ctx.fill(
-                Path(CGRect(x: x - 1.8, y: y, width: 3.6, height: s.height - 5 - y)),
-                with: .color(skin.trace))
-            } else if i == 0 {
-              p.move(to: CGPoint(x: x, y: y))
-            } else {
-              p.addLine(to: CGPoint(x: x, y: y))
-            }
-          }
-          ctx.stroke(p, with: .color(skin.trace), lineWidth: skin.name == "Graphite" ? 2.6 : 1.6)
-        }
-      }.frame(height: 34)
-    }.padding(8).foregroundStyle(skin.ink).background(
-      skin.paper, in: RoundedRectangle(cornerRadius: skin.radius)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: skin.radius).stroke(
-        selected ? skin.trace : skin.rule, lineWidth: selected ? 2 : 1)
-    )
-    .contentShape(Rectangle()).accessibilityElement(children: .ignore).accessibilityLabel(skin.name)
-    .accessibilityValue(selected ? "Selected" : "")
+    }.frame(maxWidth: .infinity, minHeight: 60).padding(5)
+      .foregroundStyle(skin.ink).background(skin.paper)
+      .overlay(
+        RoundedRectangle(cornerRadius: 3).strokeBorder(
+          selected ? skin.ink : skin.rule, lineWidth: selected ? 2 : 1)
+      )
+      .accessibilityElement(children: .ignore).accessibilityLabel(skin.name)
+      .accessibilityValue(selected ? "Selected" : "")
   }
 }
 

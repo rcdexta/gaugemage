@@ -34,16 +34,17 @@ struct Preferences: View {
               } label: {
                 ThemeTile(
                   skin: InstrumentTheme(name, dark: scheme == .dark),
-                  selected: model.palette == name)
+                  selected: model.palette == name, model: model)
               }.buttonStyle(.plain)
             }
           }
 
         }
         section("Pinned signals") {
-          Picker("CPU graph", selection: $model.coreMenu) {
-            Text("Per-core load").tag(true)
-            Text("Total load history").tag(false)
+          Picker("CPU graph", selection: $model.cpuMenuStyle) {
+            Text("Cluster load").tag("Clusters")
+            Text("Per-core load").tag("Cores")
+            Text("Total load history").tag("History")
           }
           ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in
             Toggle(
@@ -86,7 +87,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   let model = Model()
   private var status = [String: NSStatusItem](), ordered = [String](),
     tokens = Set<AnyCancellable>()
-  private lazy var instruments = InstrumentWindows(model: model)
+  private lazy var instruments = InstrumentWindows(model: model) { [weak self] in
+    guard let self, let key = self.status["CPU"] == nil ? self.ordered.first : "CPU",
+      let button = self.status[key]?.button
+    else { return }
+    self.show(key, button)
+    self.model.view = "CPU"
+    self.model.selection = self.model.chipFinding?.sample
+  }
   private var settingsWindow: NSWindow?
   private let popover = NSPopover()
   private var host: NSHostingController<Inspector>?
@@ -167,17 +175,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       switch key {
       case "CPU":
         title = last.map { String(format: "%.0f%%", $0.cpu) } ?? "…"
-        let points = model.coreMenu ? last?.cores ?? [] : model.history.suffix(20).map(\.cpu)
+        let points: [Double]
+        switch model.cpuMenuStyle {
+        case "Cores": points = last?.cores ?? []
+        case "History": points = model.history.suffix(20).map(\.cpu)
+        default:
+          let cores = last?.cores ?? []
+          points = ChipHardware.current.groups(for: cores.count).filter { !$0.ids.isEmpty }.map {
+            bank in
+            bank.ids.reduce(0) { $0 + cores[$1] } / Double(bank.ids.count)
+          }
+        }
         let label = (model.stale ? "· " : "") + title
-        if label + String(model.coreMenu) != lastCPUText || points != lastCPU || b.image == nil {
-          lastCPUText = label + String(model.coreMenu)
+        if label + model.cpuMenuStyle != lastCPUText || points != lastCPU || b.image == nil {
+          lastCPUText = label + model.cpuMenuStyle
           lastCPU = points
-          b.image = StatusReadout.cpu(label, points: points, perCore: model.coreMenu)
+          b.image = StatusReadout.cpu(
+            label, points: points, style: model.cpuMenuStyle,
+            coreCount: ProcessInfo.processInfo.processorCount)
           b.imagePosition = .imageOnly
         }
       case "Network":
-        let down = rate(last?.rx)
-        let up = rate(last?.tx)
+        let down = StatusReadout.rate(last?.rx)
+        let up = StatusReadout.rate(last?.tx)
         title = "↓ " + down + "\n↑ " + up
         let transport = last?.networkSymbol
         let signature = title + (transport ?? "") + (model.stale ? "·" : "")
@@ -213,7 +233,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       let links =
         key == "Network"
         ? last.map { reading in
-          [reading.routeLabel.map { "Default route: " + $0 }, reading.networkLabel].compactMap {
+          [
+            reading.routeLabel.map { "Default route: " + $0 },
+            reading.links?.map {
+              $0.transport + " (" + $0.device + ") ↓ " + rate($0.down) + " ↑ " + rate($0.up)
+            }.joined(separator: "\n") ?? reading.networkLabel,
+          ].compactMap {
             $0
           }.joined(separator: " · ")
         } : nil
@@ -230,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   private func show(_ key: String, _ sender: NSStatusBarButton) {
     if popover.isShown { popover.performClose(nil) }
     anchor = key
+    sender.highlight(true)
     model.view = key
     model.selection = nil
     let vc = NSHostingController(
@@ -247,6 +273,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   }
   func popoverDidClose(_ notification: Notification) {
     if !popover.isShown {
+      if let anchor { status[anchor]?.button?.highlight(false) }
+      anchor = nil
       host = nil
       popover.contentViewController = nil
     }

@@ -23,10 +23,12 @@ enum StatusReadout {
     image.isTemplate = true
     return image
   }
-  static func cpu(_ title: String, points: [Double], perCore: Bool) -> NSImage {
+  static func cpu(_ title: String, points: [Double], style: String, coreCount: Int) -> NSImage {
     let digits = line(title, cpuFont)
-    let w = max(width(line("99%", cpuFont)), width(digits))
-    let chartWidth: CGFloat = perCore ? min(96, max(28, CGFloat(points.count) * 2)) : 28
+    let w = width(line("· 100%", cpuFont))
+    let perCore = style != "History"
+    let chartWidth: CGFloat =
+      style == "Clusters" ? 18 : perCore ? min(96, max(28, CGFloat(coreCount) * 2)) : 28
     let pitch = chartWidth / CGFloat(perCore ? max(1, points.count) : 20)
     return image(chartWidth + 3 + w) { ctx in
       ctx.setFillColor(NSColor.black.withAlphaComponent(0.22).cgColor)
@@ -43,24 +45,40 @@ enum StatusReadout {
       CTLineDraw(digits, ctx)
     }
   }
+  static func rate(_ value: Double?) -> String {
+    guard var value, value.isFinite, value >= 0 else { return "—" }
+    let units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]
+    var index = 0
+    while value >= 999.5 && index < units.count - 1 {
+      value /= 1000
+      index += 1
+    }
+    let places = index == 0 || value >= 99.95 ? 0 : value >= 9.995 ? 1 : 2
+    return String(format: "%.*f %@", places, value, units[index])
+  }
+
   static func network(down: String, up: String, symbol: String?, stale: Bool) -> NSImage {
-    let rows = [line("↓ " + down, rateFont), line("↑ " + up, rateFont)]
+    let unitX: CGFloat = 21 + width(line("↓", rateFont)) + width(line("0.00", rateFont))
     let icon = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
-    let inset: CGFloat = (icon == nil ? 0 : 15) + (stale ? 4 : 0)
-    let w = max(width(line("↓ 99.9 MB/s", rateFont)), rows.map(width).max() ?? 0)
-    return image(inset + w) { ctx in
+    return image(unitX + width(line("MB/s", rateFont)) + 3) { ctx in
       if stale { ctx.fillEllipse(in: CGRect(x: 0, y: 9, width: 2, height: 2)) }
       if let icon {
         let scale = min(12 / icon.size.width, 12 / icon.size.height)
         let size = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
-        icon.draw(
-          in: NSRect(
-            x: stale ? 4 : 0, y: 10 - size.height / 2, width: size.width, height: size.height))
+        icon.draw(in: NSRect(x: 3, y: 10 - size.height / 2, width: size.width, height: size.height))
       }
-      for (i, row) in rows.enumerated() {
-        ctx.textPosition = CGPoint(
-          x: inset, y: (15 - CGFloat(i * 10) - rateFont.capHeight / 2).rounded(.down))
-        CTLineDraw(row, ctx)
+      for (i, value) in [down, up].enumerated() {
+        let parts = value.split(separator: " ", maxSplits: 1)
+        let number = line(String(parts.first ?? "—"), rateFont)
+        let y = (15 - CGFloat(i * 10) - rateFont.capHeight / 2).rounded(.down)
+        for (x, text) in [
+          (CGFloat(17), line(i == 0 ? "↓" : "↑", rateFont)),
+          (unitX - 2 - width(number), number),
+          (unitX, line(parts.count == 2 ? String(parts[1]) : "", rateFont)),
+        ] {
+          ctx.textPosition = CGPoint(x: x, y: y)
+          CTLineDraw(text, ctx)
+        }
       }
     }
   }
