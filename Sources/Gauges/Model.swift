@@ -7,6 +7,7 @@ struct SavedGauge: Identifiable {
 }
 
 final class Model: ObservableObject {
+  @MainActor lazy var folderUsage = FolderUsage()
   static let builtInSignals = ["CPU", "Network", "Memory", "Disk Space"]
   @Published var history = [Reading]()
   @Published var selection: Date?

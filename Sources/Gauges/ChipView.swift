@@ -148,6 +148,13 @@ struct ChipStrip: View {
           grid.move(to: .init(x: 0, y: h * y))
           grid.addLine(to: .init(x: size.width, y: h * y))
         }
+        if skin.name == "Cobalt" {
+          for fraction in [0.25, 0.5, 0.75] {
+            let x = (size.width * fraction).rounded()
+            grid.move(to: .init(x: x, y: 0))
+            grid.addLine(to: .init(x: x, y: h))
+          }
+        }
         ctx.stroke(
           grid, with: .color(skin.rule.opacity(0.62)),
           style: StrokeStyle(lineWidth: 1, dash: skin.name == "Ember" ? [1, 2] : []))
@@ -293,6 +300,9 @@ struct ChipView: View {
           }.frame(width: row.gpu ? 4 * cw + 3 * gap : 6 * cw + 5 * gap, alignment: .leading)
           if row.gpu {
             label("GPU", size: mini ? 9 : 10.5)
+              .padding(.leading, 3).overlay(alignment: .leading) {
+                Rectangle().fill(skin.rule).frame(width: 1)
+              }
             if !mini, let count = chip.gpuCores {
               Text("\(count)-core").foregroundStyle(skin.muted)
             }

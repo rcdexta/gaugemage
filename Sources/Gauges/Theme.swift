@@ -13,14 +13,14 @@ struct InstrumentTheme {
     case "Cobalt":
       hex =
         dark
-        ? [0x133aa3, 0x0e2f8c, 0xeef4ff, 0xa3bdf0, 0x7cebff, 0xffffff, 0x3557b5]
+        ? [0x123075, 0x0a2052, 0xeff6ff, 0xb0c9ef, 0x6de9ff, 0xffb6dd, 0x36558d]
         : [0xd8e9ff, 0xefF6ff, 0x102b72, 0x365994, 0x004fa6, 0x862460, 0x93b6e6]
       design = .default
       radius = 1
     case "Ember":
       hex =
         dark
-        ? [0xf3ead7, 0xeadbbf, 0x2a1d14, 0x6b5544, 0xc2511f, 0x6e3a1c, 0xc9b38e]
+        ? [0x291e19, 0x1d1512, 0xffe8bf, 0xd8b89c, 0xff935c, 0xffcd78, 0x63493b]
         : [0xfcf6e9, 0xf2e5cd, 0x2a1d14, 0x6b5544, 0xae431a, 0x6e3a1c, 0xc9b38e]
       design = .serif
       radius = 9
@@ -76,6 +76,39 @@ struct InstrumentTheme {
       p, with: .color(rule.opacity(name == "Phosphor" ? 0.55 : 0.7)),
       style: StrokeStyle(
         lineWidth: name == "Graphite" ? 0.85 : 0.6, dash: name == "Ember" ? [1, 3] : []))
+  }
+}
+
+/// Each meter uses the same linear scale as the numeric reading beside it.
+struct LoadScale: View {
+  let value: Double?, skin: InstrumentTheme
+  var gpu = false
+  var body: some View {
+    Canvas { ctx, size in
+      guard let value else { return }
+      let color = gpu ? skin.secondary : skin.trace
+      let x = size.width * min(100, max(0, value)) / 100
+      let ruler = skin.name == "Ember" || skin.name == "Cobalt"
+      let height: CGFloat = ruler ? 1 : 6
+      let y = (size.height - height) / 2
+      ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: height)), with: .color(skin.rule))
+      if skin.name != "Ember" {
+        ctx.fill(Path(CGRect(x: 0, y: y, width: x, height: height)), with: .color(color))
+      }
+      let divisions = skin.name == "Phosphor" ? 20 : skin.name == "Ember" ? 10 : 4
+      for i in 1..<divisions {
+        let pos = (size.width * CGFloat(i) / CGFloat(divisions)).rounded()
+        let tick: CGFloat = ruler ? (i * 2 == divisions ? 7 : 3) : height
+        ctx.fill(
+          Path(CGRect(x: pos, y: (size.height - tick) / 2, width: 1, height: tick)),
+          with: .color(ruler ? skin.muted : skin.paper))
+      }
+      if ruler {
+        let marker = CGRect(
+          x: max(0, min(size.width - 2, x - 1)), y: 0, width: 2, height: size.height)
+        ctx.fill(Path(marker), with: .color(color))
+      }
+    }.frame(height: 9).accessibilityHidden(true)
   }
 }
 

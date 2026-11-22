@@ -14,10 +14,14 @@ struct Preferences: View {
     -> some View
   {
     VStack(alignment: .leading, spacing: 7) {
-      Text(title).font(skin.heading).accessibilityAddTraits(.isHeader)
+      HStack {
+        Text(skin.name == "Phosphor" ? title.uppercased() : title)
+          .font(skin.heading).accessibilityAddTraits(.isHeader)
+        Rectangle().fill(skin.name == "Graphite" ? skin.ink : skin.rule)
+          .frame(height: skin.name == "Graphite" ? 2 : 1)
+      }
       VStack(alignment: .leading, spacing: 9, content: content)
-        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-        .background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
   var body: some View {

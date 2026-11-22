@@ -64,7 +64,7 @@ struct Trace: View {
           mark.move(to: CGPoint(x: x, y: 4))
           mark.addLine(to: CGPoint(x: x, y: 4 + h))
           ctx.stroke(
-            mark, with: .color(.secondary), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            mark, with: .color(skin.muted), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
           ctx.fill(
             Path(ellipseIn: CGRect(x: x - 2.6, y: y - 2.6, width: 5.2, height: 5.2)),
             with: .color(color))
@@ -81,33 +81,6 @@ struct Trace: View {
           }
         })
     }.accessibilityLabel(recipe.title + " history")
-  }
-}
-
-struct Dial: View {
-  let value: Double, color: Color
-  var body: some View {
-    Canvas { ctx, s in
-      let c = CGPoint(x: s.width / 2, y: s.height * 0.58)
-      let r = min(s.width * 0.46, s.height * 0.54)
-      func point(_ angle: Double, _ radius: Double) -> CGPoint {
-        let a = (145 + 250 * angle / 100) * Double.pi / 180
-        return CGPoint(x: c.x + radius * cos(a), y: c.y + radius * sin(a))
-      }
-      for i in 0...32 {
-        let v = Double(i) * 100 / 32
-        var p = Path()
-        p.move(to: point(v, r - (i % 4 == 0 ? 5 : 2)))
-        p.addLine(to: point(v, r))
-        ctx.stroke(p, with: .color(v <= value ? color : .secondary.opacity(0.55)), lineWidth: 1)
-      }
-      var needle = Path()
-      needle.move(to: c)
-      needle.addLine(to: point(value, r - 4))
-      ctx.stroke(needle, with: .color(color), lineWidth: 1.8)
-      ctx.fill(
-        Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(color))
-    }.frame(width: 53, height: 42).accessibilityHidden(true)
   }
 }
 
@@ -455,8 +428,6 @@ struct Inspector: View {
         if recipe.sensor.percent, let amount = recipe.value(r) {
           if skin.name == "Ember" {
             EmberMeter(value: amount)
-          } else if skin.name == "Phosphor" {
-            Dial(value: amount, color: skin.trace)
           }
         }
         Text(recipe.display(recipe.value(r))).font(
@@ -468,18 +439,30 @@ struct Inspector: View {
         .padding(.horizontal, skin.name == "Graphite" ? 6 : 0)
         .foregroundStyle(skin.name == "Graphite" ? skin.paper : skin.ink)
         .background(skin.name == "Graphite" ? skin.ink : .clear)
-        Trace(
-          frames: model.history, recipe: recipe, cursor: model.selection, color: skin.trace,
-          skin: skin
-        ) {
-          model.selection = $0
-        }.frame(height: 54)
+        VStack(spacing: 2) {
+          HStack(spacing: 2) {
+            Trace(
+              frames: model.history, recipe: recipe, cursor: model.selection, color: skin.trace,
+              skin: skin
+            ) {
+              model.selection = $0
+            }.frame(height: 54)
+            if recipe.sensor.percent {
+              VStack(alignment: .trailing) {
+                Text("100%")
+                Spacer()
+                Text("0%")
+              }.font(.caption2).monospacedDigit().foregroundStyle(skin.muted).frame(height: 54)
+            }
+          }
+          HStack {
+            Text(model.history.first.map { timeFormat.string(from: $0.date) } ?? "")
+            Spacer()
+            Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
+          }.padding(.leading, 3).padding(.trailing, recipe.sensor.percent ? 31 : 4)
+            .foregroundStyle(skin.muted).font(.caption2).monospacedDigit()
+        }
       }
-      HStack {
-        Text(model.history.first.map { timeFormat.string(from: $0.date) } ?? "")
-        Spacer()
-        Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
-      }.foregroundStyle(skin.muted).font(.caption2).monospacedDigit()
     }.padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
   }
   @ViewBuilder private func cpu(_ r: Reading) -> some View {
@@ -527,13 +510,7 @@ struct Inspector: View {
         Text(name).bold()
         Text(count).foregroundStyle(skin.muted)
       }.frame(width: 172, alignment: .leading)
-      GeometryReader { geo in
-        ZStack(alignment: .leading) {
-          Rectangle().fill(skin.rule)
-          Rectangle().fill(skin.trace).frame(
-            width: geo.size.width * min(100, max(0, value ?? 0)) / 100)
-        }
-      }.frame(height: 4)
+      LoadScale(value: value, skin: skin, gpu: name == "GPU")
       Text(pct(value)).bold().frame(width: 48, alignment: .trailing)
       Text(clock).foregroundStyle(skin.muted).frame(width: 65, alignment: .trailing)
         .help(clock == "—" ? "Clock unavailable" : CoreBank.clockHelp)
@@ -582,6 +559,7 @@ struct Inspector: View {
     chart(Recipe(title: "Free disk space", sensor: .diskFree, chart: "line"), r)
     info("Disk reads", rate(r.diskRead))
     info("Disk writes", rate(r.diskWrite))
+    if model.selection == nil { FolderUsageView(usage: model.folderUsage, skin: skin) }
   }
   @ViewBuilder private func network(_ r: Reading) -> some View {
     VStack(alignment: .leading, spacing: 4) {
