@@ -5,6 +5,8 @@ import SwiftUI
 struct WishField: NSViewRepresentable {
   @Binding var text: String
   let ink: Color
+  let focusRequest: Int
+  let completion: () -> String?
   let activate: () -> Void
   let move: (Int) -> Bool
   let submit: () -> Void
@@ -24,7 +26,11 @@ struct WishField: NSViewRepresentable {
   }
   final class Coordinator: NSObject, NSTextFieldDelegate {
     var input: WishField
-    init(_ input: WishField) { self.input = input }
+    var lastFocusRequest: Int
+    init(_ input: WishField) {
+      self.input = input
+      lastFocusRequest = input.focusRequest
+    }
     func controlTextDidChange(_ notification: Notification) {
       guard let field = notification.object as? NSTextField else { return }
       input.text = field.stringValue
@@ -32,6 +38,12 @@ struct WishField: NSViewRepresentable {
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool
     {
+      guard !textView.hasMarkedText() else { return false }
+      if command == #selector(NSResponder.insertTab(_:)), let suggestion = input.completion() {
+        textView.insertText(
+          suggestion, replacementRange: NSRange(location: 0, length: textView.string.utf16.count))
+        return true
+      }
       if command == #selector(NSResponder.insertNewline(_:)) {
         input.submit()
         return true
@@ -60,6 +72,12 @@ struct WishField: NSViewRepresentable {
   func updateNSView(_ field: Field, context: Context) {
     context.coordinator.input = self
     field.activate = activate
+    if context.coordinator.lastFocusRequest != focusRequest {
+      context.coordinator.lastFocusRequest = focusRequest
+      DispatchQueue.main.async { [weak field] in
+        if let field { field.window?.makeFirstResponder(field) }
+      }
+    }
     field.textColor = NSColor(ink)
     if field.stringValue != text { field.stringValue = text }
   }

@@ -6,7 +6,30 @@ struct SavedGauge: Identifiable {
   var recipe: Recipe
 }
 
+enum CustomWish: Equatable {
+  case idle
+  case asking(String)
+  case ready(Recipe)
+  case failed(String)
+}
+
 final class Model: ObservableObject {
+  @Published var customWish = CustomWish.idle
+
+  @MainActor func requestWidget(_ request: String) {
+    if case .asking = customWish { return }
+    let client = provider
+    customWish = .asking(client)
+    Task {
+      do {
+        let recipe = try await Task.detached(priority: .utility) {
+          try Wishes.providerRecipe(request, provider: client)
+        }.value
+        customWish = .ready(recipe)
+      } catch { customWish = .failed(error.localizedDescription) }
+    }
+  }
+
   @MainActor lazy var folderUsage = FolderUsage()
   static let builtInSignals = ["CPU", "Network", "Memory", "Disk Space"]
   @Published var history = [Reading]()

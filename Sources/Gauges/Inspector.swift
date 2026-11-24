@@ -98,8 +98,20 @@ struct Inspector: View {
   @State private var wish = ""
   @State private var suggesting = false
   @State private var highlighted = 0
+  @State private var wishFocus = 0
   @State private var candidates = [Suggestion]()
   @State private var generating = false
+  @State private var previewedWish: Recipe?
+  private var pendingProvider: String? {
+    if case .asking(let client) = model.customWish { return client }
+    return nil
+  }
+  private func clearPreviewedWish() {
+    if case .ready(let recipe) = model.customWish, previewedWish == recipe {
+      model.customWish = .idle
+    }
+    previewedWish = nil
+  }
   @State private var filePreview: [String: Double] = [:]
   private var current: SavedGauge? { model.recipes.first { $0.id == model.view } }
   private var choices: [Suggestion] {
@@ -203,6 +215,7 @@ struct Inspector: View {
                 }
                 if draft != nil {
                   Button("Discard") {
+                    clearPreviewedWish()
                     draft = nil
                     editing = false
                     problem = ""
@@ -211,6 +224,7 @@ struct Inspector: View {
                   Button("Keep gauge") {
                     do {
                       let key = try model.save(recipe, id: editID)
+                      clearPreviewedWish()
                       navigate(key)
                     } catch { problem = error.localizedDescription }
                   }.buttonStyle(.borderedProminent)
@@ -242,11 +256,27 @@ struct Inspector: View {
         Text(problem.isEmpty ? model.issue ?? "" : problem).font(.caption).foregroundStyle(.orange)
           .textSelection(.enabled)
       }
+      if case .ready(let recipe) = model.customWish, draft == nil || previewedWish != recipe {
+        HStack {
+          Button("Preview " + recipe.title) { preview(recipe, custom: true) }
+          Spacer()
+          Button("Dismiss") { model.customWish = .idle }
+        }
+      } else if case .failed(let message) = model.customWish {
+        HStack {
+          Text(message).font(.caption)
+          Spacer()
+          Button("Dismiss") { model.customWish = .idle }
+        }
+      }
       Divider()
       if suggesting && !choices.isEmpty {
         VStack(alignment: .leading, spacing: 1) {
-          Text("Suggestions for " + model.view + " · run locally").font(.caption).foregroundStyle(
-            skin.muted)
+          HStack {
+            Text("Widget ideas")
+            Spacer()
+            Text("↑↓ choose   ⇥ complete   ↩ preview")
+          }.font(.caption).foregroundStyle(skin.muted)
           ForEach(Array(choices.enumerated()), id: \.element.id) { i, item in
             Button {
               preview(item.recipe)
@@ -262,12 +292,33 @@ struct Inspector: View {
               i == highlighted ? skin.trace.opacity(0.16) : .clear,
               in: RoundedRectangle(cornerRadius: 4))
           }
+          if !wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !choices.contains(where: { $0.text.caseInsensitiveCompare(wish) == .orderedSame })
+          {
+            Button("Ask " + model.provider + " for this wish") { submit(exact: true) }
+              .font(.caption)
+          }
         }.font(.system(size: 12))
+      } else if suggesting && !wish.isEmpty && !generating {
+        Text("No local match. Press Return to ask " + model.provider + ".")
+          .font(.caption).foregroundStyle(skin.muted)
       }
       HStack {
-        Image(systemName: "wand.and.stars").foregroundStyle(skin.trace)
+        Button {
+          refreshSuggestions()
+          wishFocus += 1
+        } label: {
+          Label("Ideas", systemImage: "wand.and.stars")
+        }.buttonStyle(.plain).foregroundStyle(skin.trace)
+          .help("Browse widget ideas").accessibilityLabel("Browse widget ideas")
         WishField(
-          text: $wish, ink: skin.ink, activate: refreshSuggestions,
+          text: $wish, ink: skin.ink, focusRequest: wishFocus,
+          completion: {
+            guard suggesting, !wish.isEmpty, choices.indices.contains(highlighted),
+              choices[highlighted].text != wish
+            else { return nil }
+            return choices[highlighted].text
+          }, activate: refreshSuggestions,
           move: { step in
             guard suggesting, !choices.isEmpty else { return false }
             highlighted = max(0, min(choices.count - 1, highlighted + step))
@@ -279,11 +330,12 @@ struct Inspector: View {
             return true
           }
         ).frame(height: 20)
-        if generating {
+        if generating || pendingProvider != nil {
+          Text(pendingProvider.map { "Asking " + $0 + "…" } ?? "Reading file…").font(.caption)
           ProgressView().controlSize(.small)
         } else {
           Button {
-            submit(exact: true)
+            submit()
           } label: {
             Image(systemName: "arrow.turn.down.left")
           }.help("Submit wish").accessibilityLabel("Submit wish")
@@ -299,6 +351,11 @@ struct Inspector: View {
       .borderless
     ).padding(12).frame(width: 545, height: 610).foregroundStyle(skin.ink).background(skin.paper)
       .tint(skin.trace)
+      .onChange(of: model.customWish) { _, result in
+        if case .ready(let recipe) = result, draft == nil, recipe.sensor != .fileValue {
+          preview(recipe, custom: true)
+        }
+      }
       .onExitCommand {
         if suggesting {
           suggesting = false
@@ -326,7 +383,7 @@ struct Inspector: View {
     highlighted = 0
     suggesting = true
   }
-  private func preview(_ requested: Recipe) {
+  private func preview(_ requested: Recipe, custom: Bool = false) {
     var recipe = requested
     if recipe.sensor == .fileValue {
       let panel = NSOpenPanel()
@@ -349,6 +406,7 @@ struct Inspector: View {
           recipe.file = path
           recipe.field = recipe.field.flatMap { numbers[$0] != nil ? $0 : nil } ?? first
           filePreview = numbers
+          previewedWish = custom ? requested : nil
           draft = recipe
           editID = nil
           wish = ""
@@ -359,6 +417,7 @@ struct Inspector: View {
       }
       return
     }
+    previewedWish = custom ? requested : nil
     filePreview = [:]
     draft = recipe
     editID = nil
@@ -384,19 +443,9 @@ struct Inspector: View {
       preview(local.recipe)
       return
     }
-    generating = true
     suggesting = false
     problem = ""
-    let provider = model.provider
-    Task {
-      do {
-        let recipe = try await Task.detached(priority: .utility) {
-          try Wishes.providerRecipe(request, provider: provider)
-        }.value
-        preview(recipe)
-      } catch { problem = error.localizedDescription }
-      generating = false
-    }
+    model.requestWidget(request)
   }
   private func info(_ name: String, _ value: String) -> some View {
     HStack(alignment: .firstTextBaseline) {

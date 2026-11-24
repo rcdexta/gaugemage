@@ -29,9 +29,9 @@ The scan stays on one volume, skips unreadable entries, follows no symbolic link
 
 ## Make a gauge
 
-Click the wish field to see suggestions for the current view. In Network, type `net upl`, choose **Track upload bandwidth**, then **Keep gauge**. Open Settings from the gear to pin it. The four theme tiles preview the instrument in your selected appearance.
+Click **Ideas** or the wish field to browse suggestions for the current view. In Network, type `net upl`. Use the arrow keys to choose, Tab to complete the wording, and Return to preview the gauge. Click **Keep gauge** to save it. Open Settings from the gear to pin it. The four theme tiles preview the instrument in your selected appearance.
 
-For a custom request, select a signed-in Codex or Claude Code CLI in Settings and submit the wish with the arrow button. The official local client receives the submitted text and the supported recipe schema. Suggestions, sampling, chart rendering, and saved gauges run locally.
+For a custom request, select a signed-in Codex or Claude Code CLI in Settings. Press Return when there is no local match, or choose **Ask Codex** or **Ask Claude Code** beneath the suggestions to send your own wording. The official local client receives the submitted text and the supported recipe schema. Suggestions, sampling, chart rendering, and saved gauges run locally.
 
 A gauge is editable JSON. Select **Edit recipe** in the inspector or edit a saved file in `~/Library/Application Support/GaugeMage/Gauges` and relaunch. For example:
 
