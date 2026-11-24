@@ -150,7 +150,6 @@ final class FolderUsage: ObservableObject {
 
 struct FolderUsageView: View {
   @ObservedObject var usage: FolderUsage
-  let skin: InstrumentTheme
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       HStack {
@@ -171,9 +170,9 @@ struct FolderUsageView: View {
             Text("Folder")
             Spacer()
             Text("Allocated")
-          }.foregroundStyle(skin.muted)
+          }.foregroundStyle(.secondary)
         } else if usage.running == nil {
-          Text("No readable folders found.").foregroundStyle(skin.muted)
+          Text("No readable folders found.").foregroundStyle(.secondary)
         }
         ForEach(report.largest) { folder in
           HStack {
@@ -188,19 +187,19 @@ struct FolderUsageView: View {
             ? "Scanning · provisional · \(report.visited.formatted()) entries"
             : "Last scan " + report.date.formatted(date: .abbreviated, time: .shortened)
         )
-        .foregroundStyle(skin.muted)
+        .foregroundStyle(.secondary)
         if report.skipped > 0 {
           Text("\(report.skipped.formatted()) unreadable entries skipped").foregroundStyle(
-            skin.muted)
+            .secondary)
         }
       } else {
         Text(
           usage.running == nil
             ? "Scan to rank the five largest immediate folders." : "Scanning folder metadata…"
         )
-        .foregroundStyle(skin.muted)
+        .foregroundStyle(.secondary)
       }
-      if let error = usage.error { Text(error).foregroundStyle(skin.ink) }
+      if let error = usage.error { Text(error).foregroundStyle(.primary) }
     }.font(.caption).buttonStyle(.bordered).controlSize(.small)
       .help(
         "Allocated space in readable folders on this volume. Shared APFS blocks can appear in multiple cloned files."

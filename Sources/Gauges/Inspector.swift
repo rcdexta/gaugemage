@@ -120,14 +120,13 @@ struct Inspector: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Image(systemName: "gauge.with.dots.needle.50percent").foregroundStyle(skin.trace)
-        Text("GaugeMage").font(skin.heading)
+        Text("GaugeMage").font(.headline)
         Spacer()
         Text(
           "\(ProcessInfo.processInfo.processorCount) cores · "
             + String(
               format: "%.0f GiB", Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824)
-        ).font(.caption).foregroundStyle(skin.muted)
+        ).font(.caption).foregroundStyle(.secondary)
         Button(action: settings) { Image(systemName: "gearshape") }.help("Settings")
           .accessibilityLabel("Settings")
         Menu {
@@ -140,8 +139,8 @@ struct Inspector: View {
       let finding = model.finding
       HStack {
         VStack(alignment: .leading, spacing: 3) {
-          Text(finding.0).font(skin.heading)
-          Text(finding.1).font(.caption).foregroundStyle(skin.muted)
+          Text(finding.0).font(.system(size: 15, weight: .semibold))
+          Text(finding.1).font(.caption).foregroundStyle(.secondary)
         }
         Spacer()
         if let r = model.selected, !model.stale {
@@ -152,26 +151,22 @@ struct Inspector: View {
           }
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(
-        skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+      .frame(maxWidth: .infinity, alignment: .leading)
       HStack(spacing: 4) {
-        ForEach(["Overview"] + Model.builtInSignals, id: \.self) { name in
-          let active = model.view == name && draft == nil
-          Button {
-            navigate(name)
-          } label: {
-            Text(name).bold().padding(.horizontal, 8).padding(.vertical, 3)
-              .foregroundStyle(active ? skin.paper : skin.ink)
-              .background(active ? skin.ink : skin.well, in: RoundedRectangle(cornerRadius: 4))
-          }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
-        }
-        Spacer()
+        Picker("Signal", selection: Binding(
+          get: { draft == nil ? model.view : "Preview" },
+          set: { if $0 != "Preview" { navigate($0) } })
+        ) {
+          ForEach(["Overview"] + Model.builtInSignals, id: \.self) { Text($0).tag($0) }
+          if draft != nil { Text("Preview").tag("Preview") }
+          else if let current { Text("Gauge").tag(current.id) }
+        }.labelsHidden().pickerStyle(.segmented)
         if !model.recipes.isEmpty {
           Menu("Gauges") {
             ForEach(model.recipes) { g in Button(g.recipe.title) { navigate(g.id) } }
           }.fixedSize()
         }
-      }.controlSize(.small)
+      }
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
           if let r = model.selected {
@@ -276,20 +271,20 @@ struct Inspector: View {
             Text("Widget ideas")
             Spacer()
             Text("↑↓ choose   ⇥ complete   ↩ preview")
-          }.font(.caption).foregroundStyle(skin.muted)
+          }.font(.caption).foregroundStyle(.secondary)
           ForEach(Array(choices.enumerated()), id: \.element.id) { i, item in
             Button {
               preview(item.recipe)
             } label: {
               HStack {
-                Image(systemName: "waveform.path.ecg").foregroundStyle(skin.muted)
+                Image(systemName: "waveform.path.ecg").foregroundStyle(.secondary)
                 Text(item.text)
                 Spacer()
-                if i == highlighted { Image(systemName: "return").foregroundStyle(skin.muted) }
+                if i == highlighted { Image(systemName: "return").foregroundStyle(.secondary) }
               }.padding(.horizontal, 6).padding(.vertical, 3).contentShape(Rectangle())
             }
             .buttonStyle(.plain).background(
-              i == highlighted ? skin.trace.opacity(0.16) : .clear,
+              i == highlighted ? Color.accentColor.opacity(0.16) : .clear,
               in: RoundedRectangle(cornerRadius: 4))
           }
           if !wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -301,7 +296,7 @@ struct Inspector: View {
         }.font(.system(size: 12))
       } else if suggesting && !wish.isEmpty && !generating {
         Text("No local match. Press Return to ask " + model.provider + ".")
-          .font(.caption).foregroundStyle(skin.muted)
+          .font(.caption).foregroundStyle(.secondary)
       }
       HStack {
         Button {
@@ -309,10 +304,10 @@ struct Inspector: View {
           wishFocus += 1
         } label: {
           Label("Ideas", systemImage: "wand.and.stars")
-        }.buttonStyle(.plain).foregroundStyle(skin.trace)
+        }.buttonStyle(.bordered)
           .help("Browse widget ideas").accessibilityLabel("Browse widget ideas")
         WishField(
-          text: $wish, ink: skin.ink, focusRequest: wishFocus,
+          text: $wish, focusRequest: wishFocus,
           completion: {
             guard suggesting, !wish.isEmpty, choices.indices.contains(highlighted),
               choices[highlighted].text != wish
@@ -340,17 +335,14 @@ struct Inspector: View {
             Image(systemName: "arrow.turn.down.left")
           }.help("Submit wish").accessibilityLabel("Submit wish")
         }
-      }.padding(7).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+      }.controlSize(.small)
       HStack {
-        Text(model.stale ? "Recorder overdue" : "Local recorder").foregroundStyle(
-          model.stale ? skin.ink : skin.muted)
+        Text(model.stale ? "Recorder overdue" : "Local recorder")
         Spacer()
         Text("2 s sampling · 15 min view · 24 h journal")
-      }.font(.caption2)
-    }.font(.system(size: 12, design: skin.name == "Phosphor" ? .monospaced : .default)).buttonStyle(
-      .borderless
-    ).padding(12).frame(width: 545, height: 610).foregroundStyle(skin.ink).background(skin.paper)
-      .tint(skin.trace)
+      }.font(.caption2).foregroundStyle(.secondary)
+    }.font(.system(size: 12)).controlSize(.small)
+      .padding(12).frame(width: 545, height: 610)
       .onChange(of: model.customWish) { _, result in
         if case .ready(let recipe) = result, draft == nil, recipe.sensor != .fileValue {
           preview(recipe, custom: true)
@@ -449,7 +441,7 @@ struct Inspector: View {
   }
   private func info(_ name: String, _ value: String) -> some View {
     HStack(alignment: .firstTextBaseline) {
-      Text(name).foregroundStyle(skin.muted)
+      Text(name).foregroundStyle(.secondary)
       Spacer()
       Text(value).monospacedDigit().lineLimit(2)
     }
@@ -512,7 +504,7 @@ struct Inspector: View {
             .foregroundStyle(skin.muted).font(.caption2).monospacedDigit()
         }
       }
-    }.padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+    }.padding(8).foregroundStyle(skin.ink).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
   }
   @ViewBuilder private func cpu(_ r: Reading) -> some View {
     chart(
@@ -522,9 +514,9 @@ struct Inspector: View {
       "User / system / idle",
       pct(r.user) + "  /  " + pct(r.system) + "  /  " + pct(max(0, 100 - r.cpu)))
     HStack {
-      Text(ChipHardware.current.name).font(skin.heading)
+      Text(ChipHardware.current.name).font(.headline)
       Spacer()
-      Text("Per-core history in chip meter").font(.caption).foregroundStyle(skin.muted)
+      Text("Per-core history in chip meter").font(.caption).foregroundStyle(.secondary)
     }
     VStack(spacing: 2) {
       ForEach(ChipHardware.current.groups(for: r.cores.count), id: \.title) { bank in
@@ -557,13 +549,13 @@ struct Inspector: View {
     HStack(spacing: 7) {
       HStack(spacing: 4) {
         Text(name).bold()
-        Text(count).foregroundStyle(skin.muted)
+        Text(count).foregroundStyle(.secondary)
       }.frame(width: 172, alignment: .leading)
-      LoadScale(value: value, skin: skin, gpu: name == "GPU")
+      LoadScale(value: value, skin: skin, gpu: name == "GPU").background(skin.paper)
       Text(pct(value)).bold().frame(width: 48, alignment: .trailing)
-      Text(clock).foregroundStyle(skin.muted).frame(width: 65, alignment: .trailing)
+      Text(clock).foregroundStyle(.secondary).frame(width: 65, alignment: .trailing)
         .help(clock == "—" ? "Clock unavailable" : CoreBank.clockHelp)
-    }.font(.system(size: 11, design: skin.design)).monospacedDigit().frame(height: 19)
+    }.font(.system(size: 11)).monospacedDigit().frame(height: 19)
   }
   private func processTable(_ rows: [ProcRow], title: String = "Process") -> some View {
     VStack(spacing: 0) {
@@ -573,7 +565,7 @@ struct Inspector: View {
         Text("PID").frame(width: 45, alignment: .trailing)
         Text("CPU · Mac").frame(width: 80, alignment: .trailing)
         Text("Resident").frame(width: 82, alignment: .trailing)
-      }.font(.caption).foregroundStyle(skin.muted)
+      }.font(.caption).foregroundStyle(.secondary)
       ForEach(Array(rows.prefix(8))) { p in
         Divider()
         Button {
@@ -602,13 +594,13 @@ struct Inspector: View {
     {
       let used = capacity - free
       info("Used / total", bytes(used) + " / " + bytes(capacity))
-      ProgressView(value: used / capacity).progressViewStyle(.linear).tint(skin.trace)
+      ProgressView(value: used / capacity).progressViewStyle(.linear)
         .accessibilityLabel("Startup storage used").accessibilityValue(pct(100 * used / capacity))
     }
     chart(Recipe(title: "Free disk space", sensor: .diskFree, chart: "line"), r)
     info("Disk reads", rate(r.diskRead))
     info("Disk writes", rate(r.diskWrite))
-    if model.selection == nil { FolderUsageView(usage: model.folderUsage, skin: skin) }
+    if model.selection == nil { FolderUsageView(usage: model.folderUsage) }
   }
   @ViewBuilder private func network(_ r: Reading) -> some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -631,20 +623,20 @@ struct Inspector: View {
         Spacer()
         Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
       }.font(.caption2).foregroundStyle(skin.muted)
-    }.padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+    }.padding(8).foregroundStyle(skin.ink).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
     if let route = r.routeLabel { info("Default route", route) }
     if let links = r.links {
-      if links.isEmpty { Text("No active network links").foregroundStyle(skin.muted) }
+      if links.isEmpty { Text("No active network links").foregroundStyle(.secondary) }
       ForEach(links) { link in
         NetworkRateRow(
           name: link.transport + " (" + link.device + ")", down: link.down,
-          up: link.up, labelColor: skin.muted)
+          up: link.up, labelColor: .secondary)
       }
     } else {
       info("Recorded interface", r.networkLabel)
     }
     info("Received / sent on recorded links", bytes(r.received) + " / " + bytes(r.sent))
-    NetworkProcesses(sample: r.traffic, time: r.date, ink: skin.ink)
+    NetworkProcesses(sample: r.traffic, time: r.date, ink: .primary)
   }
   @ViewBuilder private func systemRows(_ r: Reading) -> some View {
     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {

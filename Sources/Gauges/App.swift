@@ -10,68 +10,79 @@ struct Preferences: View {
   @Environment(\.colorScheme) private var scheme
   @ObservedObject var model: Model
   private var skin: InstrumentTheme { InstrumentTheme(model.palette, dark: scheme == .dark) }
-  private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content)
-    -> some View
-  {
-    VStack(alignment: .leading, spacing: 7) {
-      HStack {
-        Text(skin.name == "Phosphor" ? title.uppercased() : title)
-          .font(skin.heading).accessibilityAddTraits(.isHeader)
-        Rectangle().fill(skin.name == "Graphite" ? skin.ink : skin.rule)
-          .frame(height: skin.name == "Graphite" ? 2 : 1)
+  enum Pane: String, CaseIterable {
+    case appearance = "Appearance", menuBar = "Menu Bar", wishes = "Wishes"
+
+    var symbol: String {
+      switch self {
+      case .appearance: "paintpalette"
+      case .menuBar: "menubar.rectangle"
+      case .wishes: "wand.and.stars"
       }
-      VStack(alignment: .leading, spacing: 9, content: content)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
+  let pane: Pane
+
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 14) {
-        section("Appearance") {
+    Form {
+      switch pane {
+      case .appearance:
+        Section {
           Picker("Appearance", selection: $model.appearance) {
             ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
-          }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity)
+          }.pickerStyle(.segmented)
+        }
+        Section("Instrument theme") {
           LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
             ForEach(InstrumentTheme.names, id: \.self) { name in
               Button {
                 model.palette = name
               } label: {
-                ThemeTile(
-                  skin: InstrumentTheme(name, dark: scheme == .dark),
+                ThemeTile(skin: InstrumentTheme(name, dark: scheme == .dark),
                   selected: model.palette == name, model: model)
               }.buttonStyle(.plain)
             }
-          }
-
+          }.padding(.vertical, 4)
         }
-        section("Pinned signals") {
+        if let reading = model.latest {
+          Section("Chip meter preview") {
+            ChipView(frames: model.history, reading: reading, skin: skin, end: model.chipEnd,
+              stale: model.stale)
+              .padding(8).foregroundStyle(skin.ink)
+              .background(skin.paper, in: RoundedRectangle(cornerRadius: 6))
+          }
+        }
+      case .menuBar:
+        Section("Pinned signals") {
+          ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in
+            Toggle(model.recipes.first { $0.id == key }?.recipe.title ?? key, isOn: Binding(
+              get: { model.pins.contains(key) },
+              set: { on in
+                if on {
+                  if !model.pins.contains(key) { model.pins.append(key) }
+                } else {
+                  model.pins.removeAll { $0 == key }
+                }
+              }))
+          }
+        }
+        Section {
           Picker("CPU graph", selection: $model.cpuMenuStyle) {
             Text("One bar per core").tag("Cores")
             Text("Cluster load").tag("Clusters")
             Text("Total load history").tag("History")
           }
-          ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in
-            Toggle(
-              model.recipes.first { $0.id == key }?.recipe.title ?? key,
-              isOn: Binding(
-                get: { model.pins.contains(key) },
-                set: { on in
-                  if on {
-                    if !model.pins.contains(key) { model.pins.append(key) }
-                  } else {
-                    model.pins.removeAll { $0 == key }
-                  }
-                }))
-          }
         }
-        section("Wishes") {
+      case .wishes:
+        Section {
           Picker("Draft custom wishes with", selection: $model.provider) {
             Text("Codex").tag("Codex")
             Text("Claude Code").tag("Claude Code")
           }
-          Text(
-            "Suggestions run locally. Submitting a custom wish sends its text to your signed-in command-line provider."
-          ).font(.caption).foregroundStyle(skin.muted)
+        } footer: {
+          Text("Suggestions run locally. Submitting a custom wish sends its text to your signed-in command-line provider.")
+        }
+        Section("Gauge files") {
           HStack {
             Button("Open gauge files") { NSWorkspace.shared.open(Paths.recipes) }
             Button("Reload files") {
@@ -79,11 +90,8 @@ struct Preferences: View {
             }
           }
         }
-      }.padding(16)
-    }.frame(width: 460, height: 590)
-      .font(.system(size: 13, design: skin.design)).foregroundStyle(skin.ink).tint(skin.trace)
-      .background(skin.paper.ignoresSafeArea())
-
+      }
+    }.formStyle(.grouped).frame(width: 490, height: 500)
   }
 }
 
@@ -270,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
           self?.instruments.show(gauge, at: point)
         }))
     host = vc
+    popover.appearance = NSApp.appearance
     popover.contentViewController = vc
     popover.contentSize = NSSize(width: 545, height: 610)
     popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
@@ -286,12 +295,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   @objc func openSettings() {
     popover.performClose(nil)
     if settingsWindow == nil {
-      let w = NSWindow(
-        contentViewController: NSHostingController(rootView: Preferences(model: model)))
+      let tabs = NSTabViewController()
+      tabs.tabStyle = .toolbar
+      tabs.canPropagateSelectedChildViewControllerTitle = false
+      tabs.title = "GaugeMage Settings"
+      for pane in Preferences.Pane.allCases {
+        let item = NSTabViewItem(viewController: NSHostingController(
+          rootView: Preferences(model: model, pane: pane)))
+        item.label = pane.rawValue
+        item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: nil)
+        tabs.addTabViewItem(item)
+      }
+      let w = NSWindow(contentViewController: tabs)
       w.title = "GaugeMage Settings"
-      w.styleMask = [.titled, .closable, .fullSizeContentView]
-      w.titlebarAppearsTransparent = true
-      w.titlebarSeparatorStyle = .none
+      w.styleMask = [.titled, .closable]
+      w.toolbarStyle = .preference
+      w.setContentSize(NSSize(width: 490, height: 500))
       w.isReleasedWhenClosed = false
       w.center()
       settingsWindow = w

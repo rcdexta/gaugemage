@@ -4,7 +4,6 @@ import SwiftUI
 /// Let the field editor dispatch ordinary text input and palette navigation separately.
 struct WishField: NSViewRepresentable {
   @Binding var text: String
-  let ink: Color
   let focusRequest: Int
   let completion: () -> String?
   let activate: () -> Void
@@ -61,9 +60,8 @@ struct WishField: NSViewRepresentable {
     field.setAccessibilityLabel("What do you wish you could see?")
     field.isEditable = true
     field.isSelectable = true
-    field.isBezeled = false
-    field.drawsBackground = false
-    field.focusRingType = .none
+    field.bezelStyle = .roundedBezel
+    field.isBezeled = true
     field.font = .systemFont(ofSize: 13)
     field.delegate = context.coordinator
     field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -78,7 +76,6 @@ struct WishField: NSViewRepresentable {
         if let field { field.window?.makeFirstResponder(field) }
       }
     }
-    field.textColor = NSColor(ink)
     if field.stringValue != text { field.stringValue = text }
   }
 }
