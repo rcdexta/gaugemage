@@ -246,7 +246,7 @@ struct Inspector: View {
             ProgressView("Waiting for the recorder…").frame(maxWidth: .infinity).padding()
           }
         }.frame(maxWidth: .infinity, alignment: .leading)
-      }
+      }.scrollIndicators(.never, axes: .vertical)
       if !problem.isEmpty || model.issue != nil {
         Text(problem.isEmpty ? model.issue ?? "" : problem).font(.caption).foregroundStyle(.orange)
           .textSelection(.enabled)
