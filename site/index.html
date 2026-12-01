@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f2">
+  <meta name="description" content="GaugeMage records your Mac’s CPU, memory, and disk activity so you can inspect the minute before a slowdown. A native menu bar monitor for Apple silicon.">
+  <title>GaugeMage · Mac system monitor</title>
+  <style>
+    :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: #18251e; background: #f8f7f2; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header, main { width: min(1220px, 90%); margin-inline: auto; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 28px; border-bottom: 1px solid #c9cec4; }
+    .brand { display: inline-flex; gap: 11px; align-items: center; font-weight: 720; letter-spacing: -.06em; font-size: 23px; }
+    .mark { display: flex; align-items: end; gap: 2px; height: 23px; color: #346841; }
+    .mark i { width: 4px; height: 40%; background: currentColor; }
+    .mark i:nth-child(2) { height: 72%; } .mark i:nth-child(3) { height: 100%; } .mark i:nth-child(4) { height: 56%; }
+    .platform, figcaption { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #4e5d51; }
+    main { display: grid; grid-template-columns: 0.93fr 1.07fr; align-items: start; gap: clamp(32px, 4vw, 64px); padding-block: clamp(65px, 13vh, 140px); }
+    h1 { margin: 0; font-family: "Baskerville", "Iowan Old Style", Georgia, serif; font-weight: 500; font-size: clamp(61px, 6.7vw, 98px); line-height: .99; letter-spacing: -.052em; }
+    h1 em { color: #386141; }
+    .intro { font-size: clamp(17px, 1.45vw, 21px); line-height: 1.5; letter-spacing: -.015em; max-width: 37ch; color: #415047; margin: 25px 0 34px; }
+    .download { display: inline-flex; align-items: center; gap: 20px; color: white; background: #203d2a; border-radius: 7px; padding: 14px 18px; text-decoration: none; font-weight: 600; font-size: 15px; }
+    .download:hover { background: #305c3f; }
+    .arrow { font-size: 18px; line-height: 1; }
+    summary { cursor: pointer; width: fit-content; font-size: 13px; color: #465b4d; }
+    details { margin-top: 18px; }
+    details p { max-width: 42ch; font-size: 14px; line-height: 1.5; }
+    pre { font: 13px/1.6 ui-monospace, Menlo, monospace; }
+    :focus-visible { outline: 3px solid #476ab3; outline-offset: 4px; }
+    figure { margin: 4px 0 0; min-width: 0; }
+    .instrument { background: #dce3d5; padding: clamp(22px, 3.7vw, 58px) clamp(14px, 2.7vw, 42px); border-radius: 3px; }
+    img { display: block; width: 100%; height: auto; filter: drop-shadow(0 9px 10px rgb(31 47 34 / 16%)); }
+    figcaption { margin-top: 12px; }
+    @media (max-width: 800px) {
+      header, main { width: min(90%, 580px); }
+      header { padding-block: 20px; }
+      main { grid-template-columns: 1fr; gap: 38px; padding-block: 42px; }
+      h1 { font-size: clamp(57px, 10vw, 80px); }
+      .intro { margin: 18px 0 23px; }
+      .platform { font-size: 11px; text-align: right; }
+      .instrument { padding: 24px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>GaugeMage</span>
+    <span class="platform">Apple silicon · macOS 14+</span>
+  </header>
+  <main>
+    <section aria-labelledby="headline">
+      <h1 id="headline">What slowed<br>your Mac <em>down?</em></h1>
+      <p class="intro">GaugeMage lives in your menu bar. When your Mac stutters, scrub back through the last minute to see CPU, memory pressure, disk activity, and the busiest processes together.</p>
+      <a class="download" href="GaugeMage-source.zip" download>Download source <span class="arrow" aria-hidden="true">↓</span></a>
+      <details>
+        <summary>Build on your Mac</summary>
+        <p>Unzip the source. Select Xcode as your active developer toolchain (Swift 5.10 or newer), then run these commands from the GaugeMage folder.</p>
+        <pre><code>./scripts/build-app
+open .build/GaugeMage.app</code></pre>
+      </details>
+    </section>
+    <figure>
+      <div class="instrument"><img src="inspector.webp" width="1094" height="612" alt="GaugeMage reports elevated memory pressure on an M4 Max. Its timeline aligns recorder delay, swap-outs, disk activity, thermal state, and CPU load."></div>
+      <figcaption>The CPU inspector on an Apple M4 Max.</figcaption>
+    </figure>
+  </main>
+</body>
+</html>

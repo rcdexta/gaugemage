@@ -1,0 +1,9 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+out=.build/site
+mkdir -p "$out"
+cp site/index.html site/inspector.webp "$out/"
+git archive --format=zip --prefix=GaugeMage/ -o "$out/GaugeMage-source.zip" HEAD \
+  Package.swift Info.plist Sources Tests scripts/build-app README.md
+print -r -- "$PWD/$out/index.html"
