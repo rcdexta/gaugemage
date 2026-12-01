@@ -4,7 +4,8 @@ cd "${0:A:h:h}"
 swift build -c release --arch arm64
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 bundle="$PWD/.build/GaugeMage.app"
-mkdir -p "$bundle/Contents/MacOS"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+cp Resources/GaugeMage.icns "$bundle/Contents/Resources/"
 cp "$bin/GaugeMage" "$bundle/Contents/MacOS/GaugeMage"
 cp Info.plist "$bundle/Contents/Info.plist"
 codesign --force --sign - "$bundle"

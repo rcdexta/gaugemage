@@ -3,68 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f7f2">
-  <meta name="description" content="GaugeMage records your Mac’s CPU, memory, and disk activity so you can inspect the minute before a slowdown. A native menu bar monitor for Apple silicon.">
-  <title>GaugeMage · Mac system monitor</title>
-  <style>
-    :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: #18251e; background: #f8f7f2; }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    header, main { width: min(1220px, 90%); margin-inline: auto; }
-    header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 28px; border-bottom: 1px solid #c9cec4; }
-    .brand { display: inline-flex; gap: 11px; align-items: center; font-weight: 720; letter-spacing: -.06em; font-size: 23px; }
-    .mark { display: flex; align-items: end; gap: 2px; height: 23px; color: #346841; }
-    .mark i { width: 4px; height: 40%; background: currentColor; }
-    .mark i:nth-child(2) { height: 72%; } .mark i:nth-child(3) { height: 100%; } .mark i:nth-child(4) { height: 56%; }
-    .platform, figcaption { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #4e5d51; }
-    main { display: grid; grid-template-columns: 0.93fr 1.07fr; align-items: start; gap: clamp(32px, 4vw, 64px); padding-block: clamp(65px, 13vh, 140px); }
-    h1 { margin: 0; font-family: "Baskerville", "Iowan Old Style", Georgia, serif; font-weight: 500; font-size: clamp(61px, 6.7vw, 98px); line-height: .99; letter-spacing: -.052em; }
-    h1 em { color: #386141; }
-    .intro { font-size: clamp(17px, 1.45vw, 21px); line-height: 1.5; letter-spacing: -.015em; max-width: 37ch; color: #415047; margin: 25px 0 34px; }
-    .download { display: inline-flex; align-items: center; gap: 20px; color: white; background: #203d2a; border-radius: 7px; padding: 14px 18px; text-decoration: none; font-weight: 600; font-size: 15px; }
-    .download:hover { background: #305c3f; }
-    .arrow { font-size: 18px; line-height: 1; }
-    summary { cursor: pointer; width: fit-content; font-size: 13px; color: #465b4d; }
-    details { margin-top: 18px; }
-    details p { max-width: 42ch; font-size: 14px; line-height: 1.5; }
-    pre { font: 13px/1.6 ui-monospace, Menlo, monospace; }
-    :focus-visible { outline: 3px solid #476ab3; outline-offset: 4px; }
-    figure { margin: 4px 0 0; min-width: 0; }
-    .instrument { background: #dce3d5; padding: clamp(22px, 3.7vw, 58px) clamp(14px, 2.7vw, 42px); border-radius: 3px; }
-    img { display: block; width: 100%; height: auto; filter: drop-shadow(0 9px 10px rgb(31 47 34 / 16%)); }
-    figcaption { margin-top: 12px; }
-    @media (max-width: 800px) {
-      header, main { width: min(90%, 580px); }
-      header { padding-block: 20px; }
-      main { grid-template-columns: 1fr; gap: 38px; padding-block: 42px; }
-      h1 { font-size: clamp(57px, 10vw, 80px); }
-      .intro { margin: 18px 0 23px; }
-      .platform { font-size: 11px; text-align: right; }
-      .instrument { padding: 24px 14px; }
-    }
-  </style>
+  <meta name="theme-color" content="#f6f6f3">
+  <meta name="description" content="GaugeMage is a native Apple silicon menu bar monitor. Float a per-core chip meter, replay the last minute of system activity, or make a gauge of your own.">
+  <title>GaugeMage for Mac</title>
+  <link rel="icon" href="media/gauge.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="gallery.js" defer></script>
 </head>
 <body>
   <header>
-    <span class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>GaugeMage</span>
-    <span class="platform">Apple silicon · macOS 14+</span>
+    <a class="brand" href="#top"><img src="media/gauge.png" alt="" width="40" height="40">GaugeMage</a>
+    <nav aria-label="Page navigation"><a href="#instruments">Instruments</a><a href="#install">Installation</a><a class="source" href="GaugeMage-source.zip" download>Source ↓</a></nav>
   </header>
-  <main>
-    <section aria-labelledby="headline">
-      <h1 id="headline">What slowed<br>your Mac <em>down?</em></h1>
-      <p class="intro">GaugeMage lives in your menu bar. When your Mac stutters, scrub back through the last minute to see CPU, memory pressure, disk activity, and the busiest processes together.</p>
-      <a class="download" href="GaugeMage-source.zip" download>Download source <span class="arrow" aria-hidden="true">↓</span></a>
-      <details>
-        <summary>Build on your Mac</summary>
-        <p>Unzip the source. Select Xcode as your active developer toolchain (Swift 5.10 or newer), then run these commands from the GaugeMage folder.</p>
-        <pre><code>./scripts/build-app
-open .build/GaugeMage.app</code></pre>
-      </details>
+  <main id="top">
+    <section class="desktop" aria-labelledby="title">
+      <div class="menubar" aria-hidden="true"><span class="finder">Finder</span><span class="macmenus">File　Edit　View　Go　Window　Help</span><img src="media/menubar.webp" alt="" width="173" height="24"></div>
+      <div class="scene">
+        <div class="hero-copy">
+          <h1 id="title">Your Mac,<br>under the hood.</h1>
+          <p>A native menu bar monitor for Apple silicon. Watch every core, catch a slowdown, and build the gauge you wish your Mac had.</p>
+          <a class="download" href="GaugeMage.dmg" download>Download for Mac <span aria-hidden="true">↓</span></a>
+          <small>macOS 14+ · Apple silicon · <a href="#install">Unnotarized preview</a></small>
+        </div>
+        <figure class="meter">
+          <a id="meter-link" href="media/phosphor.webp" aria-label="Open full-size Phosphor chip meter"><img id="meter" src="media/phosphor.webp" alt="Phosphor floating chip meter with 16 CPU core histories and GPU load on an M4 Max." width="720" height="446"></a>
+          <figcaption><fieldset aria-label="Preview an instrument theme"><legend>Instrument theme</legend>
+            <label><input type="radio" name="theme" value="phosphor" checked><span>Phosphor</span></label><label><input type="radio" name="theme" value="cobalt"><span>Cobalt</span></label><label><input type="radio" name="theme" value="ember"><span>Ember</span></label><label><input type="radio" name="theme" value="graphite"><span>Graphite</span></label>
+          </fieldset></figcaption>
+        </figure>
+      </div>
     </section>
-    <figure>
-      <div class="instrument"><img src="inspector.webp" width="1094" height="612" alt="GaugeMage reports elevated memory pressure on an M4 Max. Its timeline aligns recorder delay, swap-outs, disk activity, thermal state, and CPU load."></div>
-      <figcaption>The CPU inspector on an Apple M4 Max.</figcaption>
-    </figure>
+    <div id="instruments" class="features">
+      <section>
+        <h2>Catch the last minute.</h2>
+        <p>Scrub back to the hitch. See CPU load, swap-outs, disk activity, and the busiest processes at the same instant. Gaps show exactly when a reading went missing.</p>
+        <a class="detail replay" href="media/minute.webp" aria-label="Open full-size one-minute timeline"><img src="media/minute.webp" width="1016" height="424" alt="Seven signals share one scrubber, with a memory pressure warning at the selected time." loading="lazy"></a>
+      </section>
+      <section>
+        <h2>Wish for a widget.</h2>
+        <p>Type “track upload bandwidth.” Pick a local suggestion and see it plotted. For a custom gauge, GaugeMage can use your signed-in Codex or Claude Code client.</p>
+        <a class="detail ideas" href="media/wishes.webp" aria-label="Open full-size widget suggestions"><img src="media/wishes.webp" width="1086" height="334" alt="The Network inspector suggests download, upload, process CPU, and disk gauges in its native wish field." loading="lazy"></a>
+      </section>
+    </div>
+    <section class="install" id="install">
+      <div><h2>Install GaugeMage</h2><p>Open the disk image, drag GaugeMage into Applications, then launch it. CPU and Network appear in your menu bar.</p>
+        <p class="notice">This is a locally signed preview. It has not been notarized by Apple. macOS may block the first launch. <a href="https://support.apple.com/en-us/102445">About Mac app security</a></p></div>
+      <div class="install-links"><a class="download" href="GaugeMage.dmg" download>Download .dmg <span aria-hidden="true">↓</span></a><a href="GaugeMage-source.zip" download>Download source</a></div>
+    </section>
   </main>
+  <footer><span>GaugeMage for Apple silicon</span><a href="https://unsplash.com/photos/ESkw2ayO2As">Desktop photograph by Luca Bravo</a></footer>
 </body>
 </html>
