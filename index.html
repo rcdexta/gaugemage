@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f6f3">
+  <meta name="description" content="GaugeMage is a native Apple silicon menu bar monitor. Float a per-core chip meter, replay the last minute of system activity, or make a gauge of your own.">
+  <title>GaugeMage for Mac</title>
+  <link rel="icon" href="media/gauge.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="gallery.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#top"><img src="media/gauge.png" alt="" width="40" height="40">GaugeMage</a>
+    <nav aria-label="Page navigation"><a href="#instruments">Instruments</a><a href="#install">Installation</a><a class="source" href="GaugeMage-source.zip" download>Source ↓</a></nav>
+  </header>
+  <main id="top">
+    <section class="desktop" aria-labelledby="title">
+      <div class="menubar" aria-hidden="true"><span class="finder">Finder</span><span class="macmenus">File　Edit　View　Go　Window　Help</span><img src="media/menubar.webp" alt="" width="173" height="24"></div>
+      <div class="scene">
+        <div class="hero-copy">
+          <h1 id="title">Your Mac,<br>under the hood.</h1>
+          <p>A native menu bar monitor for Apple silicon. Watch every core, catch a slowdown, and build the gauge you wish your Mac had.</p>
+          <a class="download" href="GaugeMage.dmg" download>Download for Mac <span aria-hidden="true">↓</span></a>
+          <small>macOS 14+ · Apple silicon · <a href="#install">Unnotarized preview</a></small>
+        </div>
+        <figure class="meter">
+          <a id="meter-link" href="media/phosphor.webp" aria-label="Open full-size Phosphor chip meter"><img id="meter" src="media/phosphor.webp" alt="Phosphor floating chip meter with 16 CPU core histories and GPU load on an M4 Max." width="720" height="446"></a>
+          <figcaption><fieldset aria-label="Preview an instrument theme"><legend>Instrument theme</legend>
+            <label><input type="radio" name="theme" value="phosphor" checked><span>Phosphor</span></label><label><input type="radio" name="theme" value="cobalt"><span>Cobalt</span></label><label><input type="radio" name="theme" value="ember"><span>Ember</span></label><label><input type="radio" name="theme" value="graphite"><span>Graphite</span></label>
+          </fieldset></figcaption>
+        </figure>
+      </div>
+    </section>
+    <div id="instruments" class="features">
+      <section>
+        <h2>Catch the last minute.</h2>
+        <p>Scrub back to the hitch. See CPU load, swap-outs, disk activity, and the busiest processes at the same instant. Gaps show exactly when a reading went missing.</p>
+        <a class="detail replay" href="media/minute.webp" aria-label="Open full-size one-minute timeline"><img src="media/minute.webp" width="1016" height="424" alt="Seven signals share one scrubber, with a memory pressure warning at the selected time." loading="lazy"></a>
+      </section>
+      <section>
+        <h2>Wish for a widget.</h2>
+        <p>Type “track upload bandwidth.” Pick a local suggestion and see it plotted. For a custom gauge, GaugeMage can use your signed-in Codex or Claude Code client.</p>
+        <a class="detail ideas" href="media/wishes.webp" aria-label="Open full-size widget suggestions"><img src="media/wishes.webp" width="1086" height="334" alt="The Network inspector suggests download, upload, process CPU, and disk gauges in its native wish field." loading="lazy"></a>
+      </section>
+    </div>
+    <section class="install" id="install">
+      <div><h2>Install GaugeMage</h2><p>Open the disk image, drag GaugeMage into Applications, then launch it. CPU and Network appear in your menu bar.</p>
+        <p class="notice">This is a locally signed preview. It has not been notarized by Apple. macOS may block the first launch. <a href="https://support.apple.com/en-us/102445">About Mac app security</a></p></div>
+      <div class="install-links"><a class="download" href="GaugeMage.dmg" download>Download .dmg <span aria-hidden="true">↓</span></a><a href="GaugeMage-source.zip" download>Download source</a></div>
+    </section>
+  </main>
+  <footer><span>GaugeMage for Apple silicon</span><a href="https://unsplash.com/photos/ESkw2ayO2As">Desktop photograph by Luca Bravo</a></footer>
+</body>
+</html>
