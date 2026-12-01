@@ -90,6 +90,7 @@ struct Inspector: View {
   @ObservedObject var model: Model
   let settings: () -> Void, quit: () -> Void
   let detach: (Instrument, NSPoint?) -> Void
+  @State private var showingMinute = false
   @State private var draft: Recipe?
   @State private var editID: String?
   @State private var editing = false
@@ -507,6 +508,13 @@ struct Inspector: View {
     }.padding(8).foregroundStyle(skin.ink).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
   }
   @ViewBuilder private func cpu(_ r: Reading) -> some View {
+    if model.view == "CPU" {
+      DisclosureGroup("What happened just now?", isExpanded: $showingMinute) {
+        if showingMinute {
+          RecentMinute(frames: model.history, end: model.selection ?? model.chipEnd ?? r.date)
+        }
+      }
+    }
     chart(
       Recipe(title: "CPU load", sensor: .cpu, chart: skin.name == "Phosphor" ? "bars" : "area"), r,
       chip: true)
@@ -624,6 +632,7 @@ struct Inspector: View {
         Text(model.history.last.map { timeFormat.string(from: $0.date) } ?? "")
       }.font(.caption2).foregroundStyle(skin.muted)
     }.padding(8).foregroundStyle(skin.ink).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+    if model.selection == nil { LatencyView(device: r.defaultDevice, stale: model.stale) }
     if let route = r.routeLabel { info("Default route", route) }
     if let links = r.links {
       if links.isEmpty { Text("No active network links").foregroundStyle(.secondary) }

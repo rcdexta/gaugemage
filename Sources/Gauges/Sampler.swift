@@ -43,6 +43,7 @@ final class Sampler {
   private var previousTicks = [UInt32](), previousTime = ProcessInfo.processInfo.systemUptime
   private var previousProcs = [Int32: (UInt64, UInt64)]()
   private let network = NetworkLinks()
+  private var previousSwapouts: UInt64?
   private var previousDisk: (Double, Double)?
   private let session = UUID(), traffic = TrafficSampler(), files = FileSampler()
   private var raw = [GMProcess](repeating: GMProcess(), count: max(4096, Int(procCount()) * 2))
@@ -106,8 +107,14 @@ final class Sampler {
       diskW = (write - w) / elapsed
     }
     previousDisk = disks.isEmpty ? nil : (read, write)
-    guard valid, all > 0 else { return nil }
     let m = gm_memory()
+    let swapouts = m.has_vm_stats == 0 ? nil : m.swapouts
+    var swapRate: Double?
+    if valid, let swapouts, let previousSwapouts, swapouts >= previousSwapouts {
+      swapRate = Double(swapouts - previousSwapouts) / elapsed
+    }
+    previousSwapouts = swapouts
+    guard valid, all > 0 else { return nil }
     let storage = try? FileManager.default.attributesOfFileSystem(forPath: "/System/Volumes/Data")
     let free = (storage?[.systemFreeSize] as? NSNumber)?.doubleValue
     let capacity = (storage?[.systemSize] as? NSNumber)?.doubleValue
@@ -122,7 +129,7 @@ final class Sampler {
       sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
       defaultDevice: defaultDevice, clusterMHz: clusterMHz,
-      traffic: traffic.latest(), external: files.latest(), diskCapacity: capacity, diskFree: free,
+      traffic: traffic.latest(), external: files.latest(), swapOutPagesPerSecond: swapRate, diskCapacity: capacity, diskFree: free,
       diskRead: diskR,
       diskWrite: diskW,
       gpu: deviceStats("IOAccelerator", "PerformanceStatistics").compactMap {
@@ -154,11 +161,29 @@ func runSampler(parent: pid_t) throws {
   }
   let status = JournalStatus()
   var lastHour = -1
+  var deadline = ProcessInfo.processInfo.systemUptime
+  var pendingWake: (date: Date, delay: Double)?
   while getppid() == parent {
+    let tick = ProcessInfo.processInfo.systemUptime
+    let delay = max(0, tick - deadline)
+    let wakeDate = Date()
+    deadline = tick + 2
+    defer {
+      let remaining = deadline - ProcessInfo.processInfo.systemUptime
+      if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+    }
     if var sample = sampler.sample() {
+      // After a long stall, CPU deltas need a new baseline. Keep the actual wake time.
+      if let wake = pendingWake, wake.delay > delay {
+        sample.recorderDelay = wake.delay
+        sample.recorderDelayDate = wake.date
+      } else {
+        sample.recorderDelay = delay
+        sample.recorderDelayDate = wakeDate
+      }
+      pendingWake = nil
       sample.storageWarning = status.get()
       guard let data = try? encoder.encode(sample) else {
-        Thread.sleep(forTimeInterval: 2)
         continue
       }
       let sampleDate = sample.date
@@ -198,8 +223,9 @@ func runSampler(parent: pid_t) throws {
       data.withUnsafeBytes { ptr in
         _ = send(STDOUT_FILENO, ptr.baseAddress, ptr.count, MSG_DONTWAIT)
       }
+    } else if delay > (pendingWake?.delay ?? 0) {
+      pendingWake = (wakeDate, delay)
     }
-    Thread.sleep(forTimeInterval: 2)
   }
   writer.sync {}
 }

@@ -78,6 +78,8 @@ GMMemory gm_memory(void) {
   host_page_size(host, &page);
   if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vm, &count) ==
       KERN_SUCCESS) {
+    out.has_vm_stats = 1;
+    out.swapouts = vm.swapouts;
     out.wired = (uint64_t)vm.wire_count * page;
     out.compressed = (uint64_t)vm.compressor_page_count * page;
     out.active = (uint64_t)vm.internal_page_count * page;

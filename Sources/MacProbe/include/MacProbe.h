@@ -11,7 +11,8 @@ int gm_cpu(uint32_t *ticks, int capacity);
 int gm_network(const char *name, uint64_t *received, uint64_t *sent);
 typedef struct {
   uint64_t wired, compressed, active, swap;
-  int pressure;
+  uint64_t swapouts;
+  int has_vm_stats, pressure;
 } GMMemory;
 GMMemory gm_memory(void);
 
