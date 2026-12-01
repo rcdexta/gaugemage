@@ -17,11 +17,11 @@
   </header>
   <main id="top">
     <section class="desktop" aria-labelledby="title">
-      <div class="menubar" aria-hidden="true"><span class="finder">Finder</span><span class="macmenus">File　Edit　View　Go　Window　Help</span><img src="media/menubar.webp" alt="" width="173" height="24"></div>
+      <div class="menubar" aria-hidden="true"><span>GaugeMage</span><img src="media/menubar.webp" alt="" width="173" height="24"></div>
       <div class="scene">
         <div class="hero-copy">
           <h1 id="title">Your Mac,<br>under the hood.</h1>
-          <p>A native menu bar monitor for Apple silicon. Watch every core, catch a slowdown, and build the gauge you wish your Mac had.</p>
+          <p>Spot the process behind a CPU spike. See which link is carrying traffic. Keep the readings you care about in your Mac’s menu bar.</p>
           <a class="download" href="GaugeMage.dmg" download>Download for Mac <span aria-hidden="true">↓</span></a>
           <small>macOS 14+ · Apple silicon · <a href="#install">Unnotarized preview</a></small>
         </div>
@@ -35,13 +35,13 @@
     </section>
     <div id="instruments" class="features">
       <section>
-        <h2>Catch the last minute.</h2>
-        <p>Scrub back to the hitch. See CPU load, swap-outs, disk activity, and the busiest processes at the same instant. Gaps show exactly when a reading went missing.</p>
-        <a class="detail replay" href="media/minute.webp" aria-label="Open full-size one-minute timeline"><img src="media/minute.webp" width="1016" height="424" alt="Seven signals share one scrubber, with a memory pressure warning at the selected time." loading="lazy"></a>
+        <div><h2>What happened a minute ago?</h2>
+        <p>Scrub back to the hitch. See CPU load, swap-outs, disk activity, and the busiest processes at the same instant. Gaps show exactly when a reading went missing.</p></div>
+        <a class="detail replay" href="media/minute.webp" aria-label="Open full-size one-minute timeline"><img src="media/minute.webp" width="1016" height="434" alt="The native history inspector aligns seven signals and the top CPU processes at the selected time." loading="lazy"></a>
       </section>
       <section>
-        <h2>Wish for a widget.</h2>
-        <p>Type “track upload bandwidth.” Pick a local suggestion and see it plotted. For a custom gauge, GaugeMage can use your signed-in Codex or Claude Code client.</p>
+        <div><h2>Wish for a widget.</h2>
+        <p>Type “track upload bandwidth.” Pick a local suggestion and see it plotted. For a custom gauge, GaugeMage can use your signed-in Codex or Claude Code client.</p></div>
         <a class="detail ideas" href="media/wishes.webp" aria-label="Open full-size widget suggestions"><img src="media/wishes.webp" width="1086" height="334" alt="The Network inspector suggests download, upload, process CPU, and disk gauges in its native wish field." loading="lazy"></a>
       </section>
     </div>
@@ -51,6 +51,10 @@
       <div class="install-links"><a class="download" href="GaugeMage.dmg" download>Download .dmg <span aria-hidden="true">↓</span></a><a href="GaugeMage-source.zip" download>Download source</a></div>
     </section>
   </main>
+  <dialog aria-labelledby="preview-title">
+    <div class="preview-bar"><span id="preview-title"></span><button type="button" autofocus>Close</button></div>
+    <img id="preview-image" src="media/phosphor.webp" alt="">
+  </dialog>
   <footer><span>GaugeMage for Apple silicon</span><a href="https://unsplash.com/photos/ESkw2ayO2As">Desktop photograph by Luca Bravo</a></footer>
 </body>
 </html>
