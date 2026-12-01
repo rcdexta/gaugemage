@@ -65,17 +65,23 @@ struct LatencyView: View {
   @State private var measured: Date?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      Toggle("Measure latency", isOn: $enabled)
-      Text("IPv4 ping to the gateway and 1.1.1.1 while this view is open.")
-        .font(.caption).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 5) {
+      HStack {
+        Toggle("Measure latency", isOn: $enabled)
+        Spacer()
+        if enabled, let measured {
+          Text(timeFormat.string(from: measured)).font(.caption).monospacedDigit()
+            .foregroundStyle(.secondary).accessibilityLabel("Last measured at " + timeFormat.string(from: measured))
+        }
+      }
       if enabled {
-        HStack {
-          Text("Gateway  " + gateway)
-          Spacer()
-          Text("1.1.1.1  " + remote)
-          if let measured { Text(timeFormat.string(from: measured)).foregroundStyle(.secondary) }
-        }.font(.caption).monospacedDigit()
+        Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 2) {
+          GridRow { Text("Gateway"); Text("1.1.1.1") }.foregroundStyle(.secondary)
+          GridRow { Text(gateway); Text(remote) }.monospacedDigit()
+        }.font(.caption)
+      } else {
+        Text("Ping the IPv4 gateway and 1.1.1.1 while this inspector is open.")
+          .font(.caption).foregroundStyle(.secondary)
       }
     }.task(id: enabled && !stale ? device : nil) {
       measured = nil

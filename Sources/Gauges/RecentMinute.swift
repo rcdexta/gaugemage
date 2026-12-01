@@ -55,6 +55,14 @@ struct RecentMinute: View {
       }
     }
 
+    func alertColor(_ value: Double?) -> Color? {
+      switch (self, value) {
+      case (.pressure, 3), (.thermal, 4): return .red
+      case (.pressure, 2), (.thermal, 3): return .orange
+      default: return nil
+      }
+    }
+
     func ceiling(_ values: [Double?]) -> Double {
       switch self {
       case .pressure: return 3
@@ -70,6 +78,8 @@ struct RecentMinute: View {
     let anchor = minute.end
     let slots = minute.slots
     let slot = slots[index]
+    let selectedTime = timeFormat.string(from: slot?.date ?? anchor.addingTimeInterval(Double(index - 29) * 2))
+    let labelWidth: CGFloat = 100, readingWidth: CGFloat = 91
     VStack(alignment: .leading, spacing: 4) {
       HStack {
         Text("Last 60 seconds").font(.headline)
@@ -77,31 +87,38 @@ struct RecentMinute: View {
         if frozen != nil {
           Button("Resume") { frozen = nil; index = 29 }
         }
-        Text(timeFormat.string(from: slot?.date ?? anchor.addingTimeInterval(Double(index - 29) * 2)))
+        Text(selectedTime)
           .monospacedDigit()
       }
       ForEach(Signal.allCases, id: \.self) { signal in
         let values = signal == .delay ? minute.delays : slots.map { $0.flatMap(signal.value) }
         HStack(spacing: 6) {
-          Text(signal.rawValue).frame(width: 100, alignment: .leading)
+          Text(signal.rawValue).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
           Canvas { context, size in
             let w = size.width / 30, ceiling = signal.ceiling(values)
             for (i, v) in values.enumerated() {
               guard let v else { continue }
               let h = max(1, min(1, v / ceiling) * size.height)
               let bar = CGRect(x: Double(i) * w, y: size.height - h, width: max(1, w - 1), height: h)
-              context.fill(Path(bar), with: .color(.accentColor))
+              context.fill(Path(bar), with: .color(signal.alertColor(v) ?? .accentColor))
             }
             let x = (Double(index) + 0.5) * w
             context.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.primary))
           }.frame(height: 13)
-          Text(signal.display(values[index])).monospacedDigit().frame(width: 91, alignment: .trailing)
+          Text(signal.display(values[index])).monospacedDigit()
+            .fontWeight(signal.alertColor(values[index]) == nil ? .regular : .semibold)
+            .frame(width: readingWidth, alignment: .trailing)
         }
       }
-      Slider(value: Binding(get: { Double(index) }, set: {
-        if frozen == nil { frozen = minute }
-        index = Int($0.rounded())
-      }), in: 0...29, step: 1) { Text("Inspect sample") }.labelsHidden()
+      HStack(spacing: 6) {
+        Text("Earlier").frame(width: labelWidth, alignment: .trailing)
+        Slider(value: Binding(get: { Double(index) }, set: {
+          if frozen == nil { frozen = minute }
+          index = Int($0.rounded())
+        }), in: 0...29, step: 1) { Text("Inspect sample") }
+          .labelsHidden().accessibilityValue(selectedTime)
+        Text(frozen == nil ? "Live" : "Latest sample").frame(width: readingWidth, alignment: .leading)
+      }.foregroundStyle(.secondary)
       if let peak = minute.delays.indices.max(by: { (minute.delays[$0] ?? 0) < (minute.delays[$1] ?? 0) }),
          let delay = minute.delays[peak], delay >= 0.1 {
         Button("Inspect peak recorder delay · " + Signal.delay.display(delay)) {
@@ -111,8 +128,15 @@ struct RecentMinute: View {
       }
       if let slot {
         let leaders = slot.processes.filter { $0.cpu > 0 }.sorted { $0.cpu > $1.cpu }.prefix(3)
-        Text(leaders.isEmpty ? "No measured CPU contributors" :
-          "Top CPU · " + leaders.map { $0.name + " " + pct($0.cpu) }.joined(separator: "   "))
+        if leaders.isEmpty {
+          Text("No measured CPU contributors").foregroundStyle(.secondary)
+        } else {
+          Divider()
+          LabeledContent("Top CPU") {
+            Text(leaders.map { $0.name + " " + pct($0.cpu) }.joined(separator: " · "))
+              .monospacedDigit().multilineTextAlignment(.trailing)
+          }
+        }
       } else {
         Text("No recorded sample at this time")
       }
