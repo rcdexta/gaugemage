@@ -1,10 +1,16 @@
 # GaugeMage
 
-A native menu bar monitor for Apple Silicon Macs running macOS 14 or later. CPU and Network are pinned on first launch. Disk Space shows startup storage capacity, free-space history, and disk throughput. Pin it in Settings to keep free space in the menu bar. Click either item to inspect a live reading, scrub recent history, or see which processes contributed. The first row reports the most pressing measured condition at the selected time.
+GaugeMage is a native Swift menu bar monitor for Apple Silicon Macs running macOS 14 or later. The app and recorder are written in Swift. SwiftUI and AppKit power the interface, with a small C bridge for low-level macOS counters. CPU and Network are pinned on first launch. Disk Space shows startup storage capacity, free-space history, and disk throughput. Pin it in Settings to keep free space in the menu bar. Click either item to inspect a live reading, scrub recent history, or see which processes contributed. The first row reports the most pressing measured condition at the selected time.
 
 The CPU inspector shows every CPU core’s usage, grouped by cluster, and the top measured processes at the selected time. The GPU has its own section with the detected core count and overall GPU load. Choose **Float CPU & GPU** to open an always-on-top window with a minute of history. Missing samples leave gaps and measured idle cores draw a baseline. Supported Apple Silicon counters supply each cluster’s active-time average clock speed. The CPU menu bar shows one live bar per core by default. Settings also offers cluster load and total CPU history.
 
 Click the small window icon on a chart to float it, or drag the icon to place it beside another app. Floating chip, GPU, network, and gauge windows follow the live recorder while the inspector is closed or scrubbed into history. Move their edges together to snap them into alignment.
+
+## Install
+
+Open the DMG and drag GaugeMage into Applications. The preview builds are ad hoc–signed and macOS may block the first launch because these builds lack Apple notarization. [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445)
+
+The public repository’s `main` branch contains the Swift source. Its `gh-pages` branch serves the landing page and downloads. The source ZIP includes the Swift package, tests, and local app build script. [Source repository](https://github.com/rcdexta/gaugemage) · [Download the Mac preview](https://raw.githubusercontent.com/rcdexta/gaugemage/refs/heads/gh-pages/GaugeMage.dmg)
 
 ## Build and run
 
@@ -56,3 +62,7 @@ The recorder can continue when the UI stalls and macOS still schedules it. After
 Open **CPU → What happened just now?** for the last minute of recorder delay, memory pressure, swap-outs, disk reads and writes, thermal state, and CPU. Scrubbing freezes the minute and shows the leading measured CPU processes at that time. Blank slots indicate missing readings. A delayed recorder tick measures how late its sampling loop ran. Swap-outs are pages per second.
 
 In the live **Network** inspector, **Measure latency** opts into numeric IPv4 pings to the current gateway and Cloudflare’s 1.1.1.1. GaugeMage repeats the pair after 15 seconds while that view is open. The results are live and stay out of the journal. Some networks filter ping.
+
+## Contribute
+
+See the [contribution guide](CONTRIBUTE.md) for development and smoke checks and [AGENTS.md](AGENTS.md) for repository guidance.
