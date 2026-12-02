@@ -77,7 +77,6 @@ extension CoreBank {
 struct ChipLayout {
   struct Row {
     let bank: CoreBank, ids: [Int], first: Bool
-    var gpu = false
   }
   let rows: [Row]
   init(_ banks: [CoreBank]) {
@@ -88,13 +87,68 @@ struct ChipLayout {
           Row(bank: bank, ids: Array(bank.ids.dropFirst(start).prefix(6)), first: start == 0))
       }
     }
-    if let host = result.firstIndex(where: { $0.ids.count <= 4 }) {
-      result[host].gpu = true
-    } else {
-      result.append(
-        Row(bank: CoreBank(title: "", channel: nil, ids: []), ids: [], first: false, gpu: true))
-    }
     rows = result
+  }
+}
+
+struct CPUCoreGrid: View {
+  let reading: Reading, skin: InstrumentTheme
+  private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if reading.cores.isEmpty {
+        Text("Per-core readings unavailable").foregroundStyle(skin.muted)
+      }
+      ForEach(ChipHardware.current.groups(for: reading.cores.count).filter { !$0.ids.isEmpty }, id: \.title) { bank in
+        let clock = bank.clock(reading)
+        HStack {
+          Text(bank.title).fontWeight(.semibold)
+          Spacer()
+          if clock != "—" {
+            Text(clock).monospacedDigit().help(CoreBank.clockHelp)
+          }
+        }.font(.caption).foregroundStyle(skin.muted)
+        LazyVGrid(columns: columns, spacing: 5) {
+          ForEach(bank.ids, id: \.self) { id in
+            let load = reading.cores[id]
+            VStack(spacing: 4) {
+              HStack(spacing: 2) {
+                Text(String(format: "%02d", id)).foregroundStyle(skin.muted)
+                Spacer(minLength: 0)
+                Text(pct(load)).fontWeight(.semibold)
+              }
+              GeometryReader { geometry in
+                Rectangle().fill(skin.trace)
+                  .frame(width: geometry.size.width * min(100, max(0, load)) / 100)
+              }.frame(height: 3).background(skin.rule)
+            }
+            .font(.system(size: 10, design: .monospaced))
+            .padding(5)
+            .background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+            .accessibilityRepresentation {
+              Text("CPU core \(id), \(pct(load))")
+            }
+          }
+        }
+      }
+    }.foregroundStyle(skin.ink)
+  }
+}
+
+struct GPUReadout: View {
+  let load: Double?, skin: InstrumentTheme
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Text("GPU").fontWeight(.semibold).foregroundStyle(skin.secondary)
+      if let cores = ChipHardware.current.gpuCores, cores > 0 {
+        Text("\(cores) cores").foregroundStyle(skin.muted)
+      }
+      Spacer()
+      Text(load == nil ? "Load unavailable" : "Overall load").foregroundStyle(skin.muted)
+      if let load { Text(pct(load)).monospacedDigit().fontWeight(.semibold) }
+    }.foregroundStyle(skin.ink).accessibilityElement(children: .combine)
   }
 }
 
@@ -264,17 +318,16 @@ struct ChipView: View {
         bankRow(row, minute)
       }
       if !mini {
-        HStack {
-          Spacer()
-          VStack(spacing: 1) {
-            Rectangle().frame(height: 1)
-            HStack {
-              Text("−60 s")
-              Spacer()
-              Text("now")
-            }
-          }.frame(width: cw).font(.system(size: 9, design: .monospaced)).foregroundStyle(skin.muted)
-        }
+        VStack(spacing: 3) {
+          GPUReadout(load: reading.gpu, skin: skin)
+          strip(minute.slots.map { $0?.gpu }, gpu: true)
+            .accessibilityLabel("GPU load history")
+          HStack {
+            Text("−60 s")
+            Spacer()
+            Text("now")
+          }.font(.system(size: 9, design: .monospaced)).foregroundStyle(skin.muted)
+        }.padding(4).background(skin.well)
       }
     }.font(.system(size: 10, design: skin.design)).foregroundStyle(skin.ink)
       .frame(width: 6 * cw + 5 * gap, alignment: .leading)
@@ -283,29 +336,14 @@ struct ChipView: View {
 
   private func bankRow(_ row: ChipLayout.Row, _ minute: ChipMinute) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      if row.first || row.gpu {
-        HStack(spacing: gap) {
-          HStack(spacing: 3) {
-            if row.first {
-              label(row.bank.title, size: mini ? 9 : 10.5)
-              if !mini { Text("\(row.bank.ids.count) cores").foregroundStyle(skin.muted) }
-              Spacer(minLength: 1)
-              if !mini {
-                Text(row.bank.clock(reading)).monospacedDigit().foregroundStyle(skin.muted)
-                  .help(
-                    row.bank.channel.flatMap { reading.clusterMHz?[$0] } == nil
-                      ? "Clock unavailable" : CoreBank.clockHelp)
-              }
-            }
-          }.frame(width: row.gpu ? 4 * cw + 3 * gap : 6 * cw + 5 * gap, alignment: .leading)
-          if row.gpu {
-            label("GPU", size: mini ? 9 : 10.5)
-              .padding(.leading, 3).overlay(alignment: .leading) {
-                Rectangle().fill(skin.rule).frame(width: 1)
-              }
-            if !mini, let count = chip.gpuCores {
-              Text("\(count)-core").foregroundStyle(skin.muted)
-            }
+      if row.first {
+        HStack(spacing: 3) {
+          label(row.bank.title, size: mini ? 9 : 10.5)
+          if !mini { Text("\(row.bank.ids.count) cores").foregroundStyle(skin.muted) }
+          Spacer(minLength: 1)
+          if !mini {
+            Text(row.bank.clock(reading)).monospacedDigit().foregroundStyle(skin.muted)
+              .help(row.bank.clock(reading) == "—" ? "Clock unavailable" : CoreBank.clockHelp)
           }
         }
       }
@@ -329,19 +367,11 @@ struct ChipView: View {
               })
           }.padding(.top, 2).frame(width: cw).background(skin.well)
         }
-        if row.gpu {
-          ForEach(row.ids.count..<4, id: \.self) { _ in Color.clear.frame(width: cw, height: 1) }
-          Text(whole(reading.gpu)).bold().monospacedDigit().foregroundStyle(muted)
-            .font(.system(size: mini ? 11 : 15, design: skin.design)).frame(
-              width: cw, alignment: .trailing)
-          strip(minute.slots.map { $0?.gpu }, gpu: true).frame(width: cw)
-        }
       }
     }.accessibilityElement(children: .ignore)
       .accessibilityLabel(
         ([row.bank.title, "\(row.bank.ids.count) cores", row.first ? row.bank.clock(reading) : ""]
-          + row.ids.map { "Core \($0), " + whole(reading.cores[$0]) }
-          + (row.gpu ? ["GPU " + whole(reading.gpu)] : [])).joined(separator: ", "))
+          + row.ids.map { "Core \($0), " + whole(reading.cores[$0]) }).joined(separator: ", "))
   }
   private func strip(_ values: [Double?], gpu: Bool = false) -> some View {
     ChipStrip(values: values, skin: skin, gpu: gpu).opacity(stale ? 0.5 : 1)

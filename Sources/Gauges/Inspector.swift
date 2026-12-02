@@ -479,9 +479,9 @@ struct Inspector: View {
   }
   private func handle(_ instrument: Instrument) -> some View {
     TearOffHandle(instrument: instrument, detach: detach).frame(
-      width: instrument == .chip ? 126 : 24, height: 28)
+      width: instrument == .chip ? 138 : 24, height: 28)
   }
-  @ViewBuilder private func chart(_ recipe: Recipe, _ r: Reading, chip: Bool = false) -> some View {
+  @ViewBuilder private func chart(_ recipe: Recipe, _ r: Reading, showDial: Bool = true) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
         Text(recipe.title).bold()
@@ -494,14 +494,11 @@ struct Inspector: View {
           Text((model.stale ? "Last sample " : "Live ") + timeFormat.string(from: r.date))
             .font(.caption).monospacedDigit().foregroundStyle(skin.muted)
         }
-        if chip { handle(.chip) }
       }
       HStack {
-        if recipe.sensor.percent, let amount = recipe.value(r) {
-          if skin.name == "Ember" {
-            EmberMeter(value: amount)
-          }
-        }
+        if showDial, recipe.sensor.percent, skin.name == "Ember",
+          let amount = recipe.value(r)
+        { EmberMeter(value: amount) }
         Text(recipe.display(recipe.value(r))).font(
           .system(
             size: skin.name == "Graphite" ? 36 : 25,
@@ -545,34 +542,33 @@ struct Inspector: View {
         }
       }
     }
+    HStack {
+      Text(ChipHardware.current.name).font(skin.heading).foregroundStyle(skin.ink)
+      Text("\(r.cores.count) CPU cores").font(.caption).foregroundStyle(skin.muted)
+      Spacer()
+      handle(.chip)
+    }
+    if model.selection != nil {
+      HStack {
+        Text("Viewing " + timeFormat.string(from: r.date)).monospacedDigit()
+        Button("Return to live") { model.selection = nil }
+      }.font(.caption)
+    }
+    CPUCoreGrid(reading: r, skin: skin)
+    VStack(spacing: 3) {
+      HStack {
+        GPUReadout(load: r.gpu, skin: skin)
+        handle(.gauge(Recipe(title: "GPU utilization", sensor: .gpu)))
+      }
+      if r.gpu != nil { LoadScale(value: r.gpu, skin: skin, gpu: true) }
+    }
+    .padding(8).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
     chart(
-      Recipe(title: "CPU load", sensor: .cpu, chart: skin.name == "Phosphor" ? "bars" : "area"), r,
-      chip: true)
+      Recipe(title: "CPU load", sensor: .cpu, chart: skin.name == "Phosphor" ? "bars" : "area"),
+      r, showDial: false)
     info(
       "User / system / idle",
       pct(r.user) + "  /  " + pct(r.system) + "  /  " + pct(max(0, 100 - r.cpu)))
-    HStack {
-      Text(ChipHardware.current.name).font(skin.heading).foregroundStyle(skin.ink)
-      Spacer()
-      Text("Per-core history in chip meter").font(.caption).foregroundStyle(skin.muted)
-    }
-    VStack(spacing: 2) {
-      ForEach(ChipHardware.current.groups(for: r.cores.count), id: \.title) { bank in
-        let average =
-          bank.ids.isEmpty ? nil : bank.ids.reduce(0) { $0 + r.cores[$1] } / Double(bank.ids.count)
-        clusterRow(
-          bank.title, count: "\(bank.ids.count) cores", value: average, clock: bank.clock(r))
-      }
-      HStack(spacing: 0) {
-        clusterRow(
-          "GPU", count: ChipHardware.current.gpuCores.map { "\($0)-core" } ?? "", value: r.gpu,
-          clock: ""
-        )
-        .overlay(alignment: .trailing) {
-          handle(.gauge(Recipe(title: "GPU utilization", sensor: .gpu)))
-        }
-      }
-    }
     if let peak = model.history.max(by: { $0.cpu < $1.cpu }) {
       Button("Peak " + pct(peak.cpu) + " at " + timeFormat.string(from: peak.date) + "  ›") {
         model.selection = peak.date
@@ -581,19 +577,6 @@ struct Inspector: View {
     processTable(
       r.processes.sorted { $0.cpu > $1.cpu },
       title: "Measured contributors · " + timeFormat.string(from: r.date))
-  }
-  private func clusterRow(_ name: String, count: String, value: Double?, clock: String) -> some View
-  {
-    HStack(spacing: 7) {
-      HStack(spacing: 4) {
-        Text(name).bold()
-        Text(count).foregroundStyle(skin.muted)
-      }.frame(width: 172, alignment: .leading)
-      LoadScale(value: value, skin: skin, gpu: name == "GPU").background(skin.paper)
-      Text(pct(value)).bold().frame(width: 48, alignment: .trailing)
-      Text(clock).foregroundStyle(skin.muted).frame(width: 65, alignment: .trailing)
-        .help(clock == "—" ? "Clock unavailable" : CoreBank.clockHelp)
-    }.font(.system(size: 11)).monospacedDigit().frame(height: 19)
   }
   private func processTable(_ rows: [ProcRow], title: String = "Process") -> some View {
     VStack(spacing: 0) {

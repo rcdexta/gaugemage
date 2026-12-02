@@ -51,15 +51,17 @@ struct TearOffHandle: NSViewRepresentable {
   }
   func updateNSView(_ b: Handle, context: Context) {
     if instrument == .chip {
-      b.title = " Float chip meter"
+      b.title = " Float CPU & GPU"
       b.imagePosition = .imageLeading
       b.bezelStyle = .rounded
       b.isBordered = true
       b.controlSize = .small
     }
     b.font = .systemFont(ofSize: 11, weight: .medium)
-    b.toolTip = "Click or drag to float " + instrument.title
-    b.setAccessibilityLabel(instrument == .chip ? "Float chip meter" : "Float " + instrument.title)
+    b.toolTip = instrument == .chip
+      ? "Click to open a floating CPU and GPU monitor, or drag to place it."
+      : "Click or drag to float " + instrument.title
+    b.setAccessibilityLabel(instrument == .chip ? "Float CPU and GPU" : "Float " + instrument.title)
     b.show = { point in detach(instrument, point) }
   }
 }

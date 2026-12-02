@@ -2,7 +2,7 @@
 
 A native menu bar monitor for Apple Silicon Macs running macOS 14 or later. CPU and Network are pinned on first launch. Disk Space shows startup storage capacity, free-space history, and disk throughput. Pin it in Settings to keep free space in the menu bar. Click either item to inspect a live reading, scrub recent history, or see which processes contributed. The first row reports the most pressing measured condition at the selected time.
 
-The CPU inspector shows cluster load, GPU utilization and the top measured processes at the selected time. Choose **Float chip meter** for one minute of per-core history on a shared scale. Missing samples leave gaps and measured idle cores draw a baseline. Supported Apple Silicon counters supply each cluster’s active-time average clock speed. The CPU menu bar shows one live bar per core by default. Settings also offers cluster load and total CPU history.
+The CPU inspector shows every CPU core’s usage, grouped by cluster, and the top measured processes at the selected time. The GPU has its own section with the detected core count and overall GPU load. Choose **Float CPU & GPU** to open an always-on-top window with a minute of history. Missing samples leave gaps and measured idle cores draw a baseline. Supported Apple Silicon counters supply each cluster’s active-time average clock speed. The CPU menu bar shows one live bar per core by default. Settings also offers cluster load and total CPU history.
 
 Click the small window icon on a chart to float it, or drag the icon to place it beside another app. Floating chip, GPU, network, and gauge windows follow the live recorder while the inspector is closed or scrubbed into history. Move their edges together to snap them into alignment.
 

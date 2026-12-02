@@ -73,7 +73,7 @@ final class ChipMeterTests: XCTestCase {
     XCTAssertEqual(StatusReadout.rate(nil), "—")
   }
 
-  func testShortRowHostsOneGPUAcrossTopologies() {
+  func testCoreRowsAccountForEveryCPUAcrossTopologies() {
     for counts in [[4, 6, 6], [4, 4, 6, 6, 6, 6], [16], [6, 6], [5], []] {
       var start = 0
       let banks = counts.map { count in
@@ -83,8 +83,8 @@ final class ChipMeterTests: XCTestCase {
       let rows = ChipLayout(banks).rows
       XCTAssertEqual(rows.flatMap(\.ids), Array(0..<start))
       XCTAssertTrue(rows.allSatisfy { $0.ids.count <= 6 })
-      XCTAssertEqual(rows.filter(\.gpu).count, 1)
-      XCTAssertEqual(rows.firstIndex(where: \.gpu), rows.firstIndex { $0.ids.count <= 4 })
+      XCTAssertTrue(rows.allSatisfy { !$0.ids.isEmpty })
+      XCTAssertEqual(rows.filter(\.first).count, banks.count)
     }
   }
 }
