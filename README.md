@@ -66,3 +66,7 @@ In the live **Network** inspector, **Measure latency** opts into numeric IPv4 pi
 ## Contribute
 
 See the [contribution guide](CONTRIBUTE.md) for development and smoke checks and [AGENTS.md](AGENTS.md) for repository guidance.
+
+## License
+
+GaugeMage is available under the [MIT License](LICENSE).

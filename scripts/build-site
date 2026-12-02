@@ -11,7 +11,7 @@ stage=$(mktemp -d "$PWD/.build/site-release.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/site" "$stage/image"
 git archive --format=zip --prefix=GaugeMage/ -o "$stage/GaugeMage-source.zip" "$revision" \
-  Package.swift Info.plist Sources Resources Tests scripts/build-app README.md AGENTS.md CONTRIBUTE.md
+  Package.swift Info.plist Sources Resources Tests scripts/build-app README.md AGENTS.md CONTRIBUTE.md LICENSE
 unzip -q "$stage/GaugeMage-source.zip" -d "$stage/source"
 "$stage/source/GaugeMage/scripts/build-app"
 ditto "$stage/source/GaugeMage/.build/GaugeMage.app" "$stage/image/GaugeMage.app"
