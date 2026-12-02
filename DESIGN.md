@@ -1,0 +1,270 @@
+---
+name: GaugeMage
+description: A native Mac instrument that ties machine load to agent runs.
+colors:
+  data-accent: "#007AFF"
+  data-blue: "#007AFF"
+  data-teal: "#59ADC4"
+  data-green: "#28CD41"
+  data-graphite: "#8E8E93"
+  second-series: "#8E8E93"
+  waiting-purple: "#AF52DE"
+  pressure-orange: "#FF9500"
+  critical-red: "#FF3B30"
+  window-paper: "#ECECEC"
+  control-well: "#FFFFFF"
+  label-ink: "rgba(0, 0, 0, 0.85)"
+  secondary-label: "rgba(0, 0, 0, 0.50)"
+  separator-rule: "rgba(0, 0, 0, 0.10)"
+typography:
+  headline:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "17px"
+    fontWeight: 600
+    fontFeature: "tnum"
+  title:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "13px"
+    fontWeight: 600
+  body:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "13px"
+    fontWeight: 400
+  value:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "12px"
+    fontWeight: 500
+    fontFeature: "tnum"
+  track-label:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "11px"
+    fontWeight: 500
+  label:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "10px"
+    fontWeight: 400
+    fontFeature: "tnum"
+  code:
+    fontFamily: "SF Mono, ui-monospace, monospace"
+    fontSize: "12px"
+    fontWeight: 400
+rounded:
+  well: "4px"
+  floating: "8px"
+  glance: "10px"
+spacing:
+  hairline: "1px"
+  tight: "4px"
+  row: "8px"
+  inset: "14px"
+  sheet: "20px"
+  stat-gap: "22px"
+components:
+  stat-label:
+    textColor: "{colors.secondary-label}"
+    typography: "{typography.label}"
+  stat-value:
+    textColor: "{colors.label-ink}"
+    typography: "{typography.value}"
+  track-header:
+    backgroundColor: "{colors.window-paper}"
+    textColor: "{colors.label-ink}"
+    typography: "{typography.track-label}"
+    width: "168px"
+    padding: "0 10px"
+  track-lane:
+    backgroundColor: "{colors.control-well}"
+    height: "34px"
+  ruler:
+    textColor: "{colors.secondary-label}"
+    typography: "{typography.label}"
+    height: "22px"
+  info-bar-waiting:
+    textColor: "{colors.label-ink}"
+    padding: "7px 14px"
+  info-bar-stale:
+    textColor: "{colors.label-ink}"
+    padding: "7px 14px"
+  summary-bar:
+    padding: "9px 14px"
+  glance-panel:
+    rounded: "{rounded.glance}"
+    width: "310px"
+    padding: "10px 14px"
+  glance-header-value:
+    textColor: "{colors.label-ink}"
+    typography: "{typography.headline}"
+  menu-row:
+    textColor: "{colors.label-ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.well}"
+    padding: "3px 9px"
+  menu-row-hover:
+    backgroundColor: "{colors.data-accent}"
+    textColor: "#FFFFFF"
+    rounded: "{rounded.well}"
+  graph-well:
+    backgroundColor: "{colors.control-well}"
+    rounded: "{rounded.well}"
+---
+
+# Design System: GaugeMage
+
+## Overview
+
+**Creative North Star: "The Instrument Rack"**
+
+GaugeMage is a native Mac instrument. It sits beside Activity Monitor, Xcode and Instruments, and iStat Menus, and it plays that category straight. Every surface uses system materials, system controls and the system font. Nothing is themed. The app has two containers. A compact glance panel hangs from the menu bar. A window holds a sidebar, a track area and a sortable table.
+
+The build is dense, but it is simple. It shows more readings, not more controls. Tables use Activity Monitor density. Tracks share one 15 minute time axis, and one cursor scrubs every track and the table together. Color carries meaning, not decoration. One user-chosen accent draws data. Purple means an agent waits for you. Orange and red mean pressure.
+
+Web-style cards, custom chrome and costume themes are out. An earlier set of named themes (Phosphor, Cobalt, Graphite) was retired. The app maps each stored theme name to the nearest accent.
+
+**Key Characteristics:**
+- System materials only: sidebar source list, unified toolbar, menu material glance, grouped Settings form.
+- One data accent, chosen from System, Blue, Teal, Green and Graphite.
+- Purple for waiting, orange and red for pressure, gray for the second series.
+- Activity Monitor tables: bordered, alternating rows, small control size.
+- System type with monospaced digits for every value.
+- One shared time axis and one playhead across all tracks.
+
+## Colors
+
+All colors are macOS system colors. They follow light and dark appearance and Increase Contrast on their own. The hex values in the frontmatter are the light appearance values. The sidecar records the dark values and the source NSColor.
+
+### Primary
+- **Data Accent** (macOS accent, System Blue by default): draws the first series on every track. It also draws the per-core heat map, saved gauge lines, the glance progress bars, the active run dot and the What Happened Just Now bars. The user picks it in Settings, General.
+- **Accent choices**: System (the macOS accent, but blue when that accent is red, orange, pink or purple), Blue (systemBlue), Teal (systemTeal), Green (systemGreen) and Graphite (systemGray). Orange, red, pink and purple are left out on purpose. The picker draws them as 16 pt circles, like the accent swatches in System Settings.
+
+### Secondary
+- **Neutral Second Series** (systemGray): draws the second series, such as GPU, upload, swap-outs, disk writes and Mac CPU under All runs. It is neutral so it never reads as pressure. When the accent is Graphite, the second series switches to systemBlue so the two stay apart.
+
+### Tertiary
+- **Waiting Purple** (systemPurple): an agent run waits for your approval or your reply. It colors the info bar tint and the waiting run glyphs. It also colors the Waiting status text, the sidebar Runs count, the waiting spans on run lanes and the Runs status item icon.
+- **Pressure Orange** (systemOrange): warning states. Memory pressure Warning, thermal Serious, warning bands on tracks, and the overdue recorder.
+- **Critical Red** (systemRed): critical states. Memory pressure Critical, thermal Critical, critical bands, and less than 5 GB free in the Disk Space glance.
+
+### Neutral
+- **Window Paper** (windowBackgroundColor): the window and track header background.
+- **Control Well** (controlBackgroundColor): the background of every graph lane and graph well.
+- **Label Ink** (labelColor): primary text and the playhead.
+- **Secondary Label** (secondaryLabelColor): stat labels, track details, PIDs, the Run column, ruler labels and footnotes.
+- **Separator Rule** (separatorColor): dividers, the mirrored axis and the faint graph grid.
+
+### Named Rules
+**The One Voice Rule.** Only the chosen accent draws data. The second series is gray. No other hue appears in a chart unless it carries a state.
+
+**The Reserved Purple Rule.** Purple means an agent waits for you. No other state, series or control uses it.
+
+**The Pressure Rule.** Orange and red mean pressure: warning and critical. They never draw an ordinary series.
+
+**The Label Playhead Rule.** The cursor uses the label color, so it never reads as a data series.
+
+## Typography
+
+**Display Font:** none. GaugeMage has no display type.
+**Body Font:** SF Pro, the system font (Font.Design.default)
+**Label/Mono Font:** SF Mono only in the recipe editor, where the user edits JSON.
+
+**Character:** The system font at system sizes, as in Activity Monitor and Instruments. Values always use monospaced digits, so columns and live numbers do not jitter.
+
+### Hierarchy
+- **Headline** (600, 17 pt, monospaced digits): the main value in a glance panel header, such as CPU percent or the run count.
+- **Title** (600, 13 pt): the glance header title. Sheets use the system headline style for their title (New Gauge, Edit Recipe).
+- **Body** (400, 13 pt): glance panel text and menu rows. Lists inside the glance use the callout style.
+- **Value** (500, 12 pt, monospaced digits): the value line of a Stat in the summary bar. Status item titles use the same weight with monospacedDigitSystemFont.
+- **Track Label** (500, 11 pt): track titles and the ruler time readout. Track values use 11 pt regular with monospaced digits. Glance section titles use 11 pt semibold in the secondary label color.
+- **Label** (400, 10 pt): track details and ruler minute labels. Stat labels and sidebar values use the system caption style.
+
+### Named Rules
+**The Steady Digits Rule.** Every number on screen uses monospaced digits.
+
+**The System Type Rule.** Use the system font and the system text styles. Do not add a custom face or a display size.
+
+## Layout
+
+The window opens at 960 by 640 and has a minimum of 820 by 540. A NavigationSplitView holds a sidebar (190 to 260 pt, ideal 210) and a detail pane. The sidebar has two sections, Signals (Runs, CPU, Memory, Network, Disk Space) and Gauges (saved gauges). Each row shows a live value at the trailing edge in caption size. A bottom inset holds a plus button and the recorder state ("Recording every 2 s" or "Recorder overdue").
+
+The detail pane stacks an optional info bar over a VSplitView. The top half is the track area. The bottom half is a dense table over a summary bar. The track area height fits its tracks, up to 360 pt ideal. The table area keeps at least 180 pt.
+
+The track area has a 22 pt ruler and a 168 pt header column. Track heights follow the data. A state band is 22 pt and a series is 34 pt. A run lane is 38 pt. Mirrored network tracks are 40 to 60 pt. The heat map gives 4 pt to each core. One pt dividers separate every row.
+
+The summary bar uses 14 pt horizontal and 9 pt vertical padding, with 22 pt between stats. Info bars use 14 by 7 pt. The glance panel is 310 pt wide with 14 by 10 pt content padding, 8 pt between blocks and 16 pt between stats. Settings is a fixed 500 by 420 grouped form. Sheets use 20 pt padding.
+
+Time reads in two forms. An exact moment uses stamp(): the time today, "Yesterday" and the time, or the day and the time. A table column uses shortStamp(), which follows Mail's date column: the time today, then "Yesterday", then the day alone. Missing values show an em dash glyph. Rates show a down arrow for download and an up arrow for upload. A middle dot separates parts of one line.
+
+## Elevation & Depth
+
+GaugeMage is flat inside its windows. Depth comes from system materials, not from drawn shadows. The glance panel uses the menu material (NSVisualEffectView, behind window) and the system window shadow. Floating instruments use the regular material. The summary bar and the ruler use the bar material. The info bar is a 12 percent tint of its state color. No view draws its own shadow.
+
+### Named Rules
+**The Material Rule.** Use system materials and system window shadows for depth. Never draw a custom shadow.
+
+## Shapes
+
+Corners are small and native. Graph wells and menu row highlights round at 4 pt. Floating CPU instruments round at 8 pt. The glance panel masks its menu material at 10 pt, like a status item menu. Tables, tracks and bars stay square and run edge to edge, split by hairline separators. The accent swatches are 16 pt circles with a half point border.
+
+## Components
+
+### Buttons
+- **Shape:** system buttons only. No custom button style.
+- **Primary:** the sheet default action (Add Gauge, Save) uses the system default button with the Return shortcut.
+- **Small actions:** buttons in the summary bar and info bar use the small control size (Show Runs, Install Hooks, What Happened Just Now?).
+- **Toolbar:** a ControlGroup holds Earlier, the time position and Later. The time position reads "Live" or the scrubbed stamp, and clicking it returns to live. A Float menu and a New Gauge button follow.
+- **Links:** a link style button turns a peak value into a jump to that moment.
+
+### Inputs / Fields
+- **Search:** the toolbar search field, labeled Filter, filters the current table.
+- **Settings:** a grouped Form with segmented Appearance, the accent picker, toggles and pickers. Section footers use the Note helper. It sets secondary text at the leading edge, as in System Settings.
+- **Recipe editor:** a TextEditor in SF Mono 12 pt with a separator border.
+
+### Navigation
+- **Sidebar:** a native source list with SF Symbols and live trailing values. When a run waits, the Runs value turns purple.
+- **Settings:** a toolbar tab view with General, Menu Bar, Runs and Gauges panes, each with an SF Symbol.
+- **Status items:** CPU and Network draw custom template images. Memory, Disk Space and saved gauges show a symbol and a monospaced title. When a run waits, the Runs item shows a purple hand icon.
+
+### Dense Table
+Activity Monitor density through one helper, denseTable(): bordered style, alternating row backgrounds, small control size. Numeric columns align trailing with monospaced digits. PIDs and the Run column use the secondary label color. Every column sorts. Ended runs drop to the secondary color and show an em dash glyph for live values.
+
+### Track Area (signature)
+Instruments-style lanes on one 15 minute axis. Five kinds:
+- **Series:** a 1 pt accent line over a 28 percent fill, on a 0 to ceiling scale.
+- **Mirrored:** download above a center axis in the accent, upload below it in the second series color.
+- **Heat:** one lane per core, accent opacity from 8 percent at idle to full at 100 percent.
+- **Band:** spans at 75 percent opacity, orange for warning and red for critical.
+- **Run:** run CPU as a series, with purple spans at 35 percent opacity where the run waited.
+
+Gaps longer than 9 seconds, or a new recorder session, break the line, so missing samples stay visible. The ruler ticks every minute and labels every five minutes. The ruler drops a label that does not fit at the right edge. It does not clip it. The playhead is a 1 pt label color line with a triangle handle on the ruler. Dragging on the ruler or any lane scrubs every track and the table.
+
+### Summary Bar
+A row of Stat views on the bar material, as in Activity Monitor. Each Stat puts a caption label in the secondary color over a 12 pt medium value. The Pressure stat turns orange or red with the memory pressure level.
+
+### Info Bar
+A full width bar above the tracks, like the info bar in Mail. It shows only for an overdue recorder (orange, clock symbol) or a waiting run (purple, raised hand). It has a semibold finding, a secondary detail, an optional small button, and a 12 percent tint of the state color. When it shows, the window subtitle summarizes the pane instead of repeating the finding.
+
+### Glance Panel
+A 310 pt panel in menu material that hangs from its status item. The header has a 13 pt semibold title, a 17 pt semibold value and a caption detail. A graph well or progress bar, a row of Stats and up to five processes follow. If runs exist, a run summary line comes next. Menu rows (Open GaugeMage, Settings, Quit GaugeMage) highlight in the macOS accent with white text, like menu items.
+
+### Run Glyph
+One 18 pt wide slot per state, so names line up. A purple raised hand for approval and a purple speech bubble for a reply. A small filled circle in the accent for active and a small hollow secondary circle for idle. Ended runs show a tertiary stop circle.
+
+### Gauge Detail
+The lower half of a saved gauge pane. A dense source table for process gauges, then a summary bar with Now, Average, Peak (a link to the moment) and Low. One ellipsis circle menu holds every gauge action, like Finder's action menu.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** draw data in the chosen accent and the second series in systemGray (systemBlue under Graphite).
+- **Do** use systemPurple only for an agent that waits for you.
+- **Do** use systemOrange for warning and systemRed for critical, and nothing else in a chart.
+- **Do** build every table with denseTable(), trailing aligned numbers and monospaced digits.
+- **Do** put every new track on the shared time axis, with the label color playhead.
+- **Do** show exact moments with stamp() and table dates with shortStamp().
+- **Do** use system controls, system materials and the system font.
+
+### Don't:
+- **Do not** add orange, red, pink or purple to the accent choices.
+- **Do not** draw a second series in a state color.
+- **Do not** add cards, custom chrome, custom shadows or named themes.
+- **Do not** use a custom typeface or proportional digits for values.
+- **Do not** bridge a gap in the samples with a line.

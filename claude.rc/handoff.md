@@ -5,7 +5,7 @@ agent: "codex"
 
 # GaugeMage project handoff
 
-GaugeMage is a native Mac menu bar monitor for Apple Silicon and macOS 14 or later. The menu bar shows ongoing activity, the inspectors show which processes are using resources, and the history lets you look back at a slowdown. Live instruments can stay beside the work in a floating window. The first line of an inspector reports a measured condition or leading measured contributor. When the recorder is overdue, that line identifies the age of the evidence.
+GaugeMage is a native Mac menu bar monitor for Apple Silicon and macOS 14 or later. The menu bar shows ongoing activity. A glance panel under each menu bar item shows the current reading and the top processes. The window shows which processes and agent runs use resources, and its shared time axis lets you look back at a slowdown. Live instruments can stay beside the work in a floating window. The window subtitle reports a measured condition or the leading measured contributor. When the recorder is overdue, an info bar states the age of the evidence.
 
 ## State at handoff
 
@@ -14,14 +14,24 @@ Verified December 1, 2026, Pacific time.
 | Surface | State |
 | :--- | :--- |
 | Installed app | GaugeMage **0.1.4** runs from `~/Applications/GaugeMage.app`. The UI and sampler were both running and the sampler was writing fresh history. |
-| Development | Work from `main` in the GaugeMage checkout. Version 0.1.4 adds per-core CPU load and a separate GPU readout. |
-| Local landing page | `.build/site/index.html`. The header leads with **Download for Mac**, with real inspector, Settings, and chip-meter previews across four themes. |
+| Development | Work from `main` in the GaugeMage checkout. Local `main` is ahead of the 0.1.4 release with the MIT license, the agent run monitor, and the native window and glance panel. These commits are not pushed. |
+| Local landing page | `.build/site/index.html`. The header leads with **Download for Mac**, with inspector, Settings, and chip-meter previews across four themes. These previews show the 0.1.4 interface and need new screenshots before the next release. |
 | Public GitHub | `rcdexta/gaugemage` uses `main` for the app source and `gh-pages` for the site, installer, and app source ZIP. The prior public preview DMG at `6349ccb` mounted as **0.1.2**. The release packaged for this handoff is **0.1.4**. |
-| Custom domain | GitHub Pages reports a built site configured for `gaugemage.app`, with HTTPS enforcement off. TLS checks for the apex and `www` returned a certificate hostname mismatch. Treat the public site URL as unavailable in normal browsers until both hosts pass HTTPS verification. |
+| Custom domain | GitHub Pages serves `gaugemage.app` with HTTPS enforced. The certificate covers the apex and `www`. It was approved on December 1, 2026 and expires on March 1, 2027. GitHub renews it automatically. |
 
-The three docs for getting underway are the [README](../README.md), the [contribution guide](../CONTRIBUTE.md), and the [agent guide](../AGENTS.md). GitHub serves the installer directly while the custom domain’s certificate is pending. [Public repository](https://github.com/rcdexta/gaugemage) · [Current preview installer](https://raw.githubusercontent.com/rcdexta/gaugemage/refs/heads/gh-pages/GaugeMage.dmg)
+The three docs for getting underway are the [README](../README.md), the [contribution guide](../CONTRIBUTE.md), and the [agent guide](../AGENTS.md). [Public repository](https://github.com/rcdexta/gaugemage) · [Current preview installer](https://raw.githubusercontent.com/rcdexta/gaugemage/refs/heads/gh-pages/GaugeMage.dmg)
 
-## What shipped locally
+## Next release on local main
+
+| Surface | Behavior |
+| :--- | :--- |
+| Window | A native window with a sidebar of signals and saved gauges, each with a live value. The top half shows Instruments-style tracks on one 15-minute axis. Dragging on any track moves every track and the table to that sample. The bottom half shows a sortable table and an Activity Monitor-style summary bar. The app shows a Dock icon only while the window is open. |
+| Glance panel | Each menu bar item opens a compact panel in menu material, like iStat Menus, with the reading, a short history, the top processes, a runs summary, and Open, Settings, and Quit. |
+| Agent runs | The recorder finds Claude Code and Codex sessions in the process list and attributes each process tree to its run. The Runs pane shows CPU, memory, processes, folder, start time, and a lane for each run. Opt-in hooks from **Settings → Runs** add the approval and reply waits, drawn in purple everywhere. Codex asks the user to trust a new hook. |
+| Accent | The four costume themes became one native palette with a user accent for data series. Saved theme names migrate to the closest accent. Purple is reserved for waits, and orange and red for pressure. |
+| Gauges | **New Gauge** opens a sheet with local ideas and the provider request. A selected gauge shows the CPU of each source process, then its average, peak, and low. Its action menu moves it to another pane, pins it, floats it, edits the recipe, or removes it. |
+
+## What 0.1.4 ships
 
 | Surface | Behavior |
 | :--- | :--- |
@@ -54,7 +64,9 @@ Swift Model                           Hourly JSONL journal
       ├◀────── reload and catch-up ───────┘
       |
       ├──▶ AppKit menu bar and floating windows
-      └──▶ SwiftUI inspectors, Settings, and wish widgets
+      └──▶ SwiftUI window, glance panels, Settings, and the gauge sheet
+
+Claude Code or Codex hook ──▶ GaugeMage --hook ──▶ Runs/events.jsonl ──▶ recorder run states
 ```
 
 The app spawns the same executable in recorder mode. The recorder checks that the app is still its parent. It can keep collecting during a recoverable UI stall if macOS still schedules it. Live frames can drop while the socket is full, and the UI can backfill from the journal when it catches up. The journal writer is bounded and records a warning when writes fail or fall behind. A normal app quit stops the child. A kernel halt or power loss leaves the samples already written to disk.
@@ -69,9 +81,10 @@ Custom wishes use the user’s selected, signed-in Codex or Claude Code CLI. The
 | :--- | :--- |
 | App lifecycle and Settings | [App.swift](../Sources/Gauges/App.swift), [main.swift](../Sources/Gauges/main.swift), [Model.swift](../Sources/Gauges/Model.swift) |
 | Sampling and persistence | [Sampler.swift](../Sources/Gauges/Sampler.swift), [Reading.swift](../Sources/Gauges/Reading.swift), [MacProbe](../Sources/MacProbe) |
-| Inspectors and floating instruments | [Inspector.swift](../Sources/Gauges/Inspector.swift), [ChipView.swift](../Sources/Gauges/ChipView.swift), [RecentMinute.swift](../Sources/Gauges/RecentMinute.swift), [Instruments.swift](../Sources/Gauges/Instruments.swift), [StatusReadout.swift](../Sources/Gauges/StatusReadout.swift) |
+| Window, glance, and floating instruments | [Window.swift](../Sources/Gauges/Window.swift), [Tracks.swift](../Sources/Gauges/Tracks.swift), [Glance.swift](../Sources/Gauges/Glance.swift), [Trace.swift](../Sources/Gauges/Trace.swift), [ChipView.swift](../Sources/Gauges/ChipView.swift), [RecentMinute.swift](../Sources/Gauges/RecentMinute.swift), [Instruments.swift](../Sources/Gauges/Instruments.swift), [StatusReadout.swift](../Sources/Gauges/StatusReadout.swift) |
 | Network and storage | [NetworkLinks.swift](../Sources/Gauges/NetworkLinks.swift), [Traffic.swift](../Sources/Gauges/Traffic.swift), [LatencyView.swift](../Sources/Gauges/LatencyView.swift), [FolderUsage.swift](../Sources/Gauges/FolderUsage.swift) |
-| Themes and wishes | [Theme.swift](../Sources/Gauges/Theme.swift), [WishField.swift](../Sources/Gauges/WishField.swift), [Wishes.swift](../Sources/Gauges/Wishes.swift), [FileSampler.swift](../Sources/Gauges/FileSampler.swift) |
+| Agent runs and hooks | [Runs.swift](../Sources/Gauges/Runs.swift), [AgentHooks.swift](../Sources/Gauges/AgentHooks.swift) |
+| Accent and gauges | [Theme.swift](../Sources/Gauges/Theme.swift), [Composer.swift](../Sources/Gauges/Composer.swift), [WishField.swift](../Sources/Gauges/WishField.swift), [Wishes.swift](../Sources/Gauges/Wishes.swift), [FileSampler.swift](../Sources/Gauges/FileSampler.swift) |
 | Website and builds | [site](../site), [build-app](../scripts/build-app), [build-site](../scripts/build-site), [Info.plist](../Info.plist) |
 
 The first design pass and its reference images live in [Widget design pass](widget-design.md). That document records the original direction. The implementation and screenshots in `site/media` represent later revisions.
@@ -80,9 +93,12 @@ The first design pass and its reference images live in [Widget design pass](widg
 
 - **Build and verify locally.** Use `./scripts/build-app` to produce the arm64 app bundle. Use `./scripts/build-site` from the full Git checkout after committing the intended changes. It builds from the commit, creates a drag-to-Applications DMG and app source ZIP, and stages the static site locally. Mount and check the version inside the DMG. Verify the header download and compare the downloaded bytes with the staged file.
 - **Publish artifacts separately from the development checkout.** The `pages` remote publishes static output via `gh-pages`. Preserve the custom domain in `CNAME` and the public branch’s `.nojekyll`. Confirm that the public site and installer correspond to the same intended build after deployment.
-- **Resolve the domain and distribution state.** HTTPS for `gaugemage.app` and `www.gaugemage.app` still needs a valid certificate and verified redirects. The preview DMG is signed ad hoc. A public release with standard macOS trust needs Developer ID signing and Apple notarization. GaugeMage uses the MIT License, and the source ZIP includes `LICENSE`.
-- **Track the proposed run monitor separately.** Agent sessions, approval state, job-to-process attribution, and a run timeline were design ideas. The current app is a machine and process monitor. A run-aware model, provider hooks, and cross-run attribution still need product and engineering work.
+- **Distribution.** The preview DMG is signed ad hoc. A public release with standard macOS trust needs Developer ID signing and Apple notarization, which waits for an Apple developer account. GaugeMage uses the MIT License, and the source ZIP includes `LICENSE`.
+- **Run monitor follow-ups.** Codex hooks run synchronously because Codex support for `async` hooks is unconfirmed. Measure the hook latency in a release build. A wait clears when the run starts to work again or its transcript changes. Confirm that rule against real approval prompts in both agents.
+- **Native UI follow-ups.** Debug snapshots verified the window and glance rendering in light and dark appearance. Try the glance panel placement and dismissal, the window activation, and Settings → Runs install on a real menu bar. Replace the site previews before the next release.
 
 ## Verification already done
+
+On local `main`, the XCTest run executed 22 tests with zero failures and the opt-in live provider test skipped. The run engine was checked against live sessions on this Mac, and the hook path was checked end to end with an isolated data folder. A debug build with `GAUGEMAGE_SNAPSHOT` rendered every pane and glance panel offscreen in light and dark appearance, including synthetic approval and reply waits.
 
 The 0.1.4 XCTest run executed 14 tests with zero failures and the opt-in live provider test skipped. Native UI checks on the M4 Max verified all 16 CPU core labels and values, the separate 40-core GPU readout, and opening and closing the floating panel. The app and child recorder were checked after installation. The local site passed installer and gallery checks at 320, 390, 970, and 1440 pixels. Broader Mac hardware validation, a fresh public install, and custom-domain HTTPS are separate release checks.

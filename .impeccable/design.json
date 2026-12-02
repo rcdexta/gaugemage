@@ -1,0 +1,455 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T03:44:28Z",
+  "title": "Design System: GaugeMage",
+  "extensions": {
+    "colorMeta": {
+      "data-accent": {
+        "role": "primary",
+        "displayName": "Data Accent",
+        "canonical": "NSColor.controlAccentColor (System choice), replaced by systemBlue when the macOS accent is red, orange, pink or purple. Light #007AFF, dark #0A84FF by default.",
+        "tonalRamp": [
+          "oklch(15% 0.090 258)",
+          "oklch(25% 0.150 258)",
+          "oklch(35% 0.200 258)",
+          "oklch(48% 0.200 258)",
+          "oklch(60% 0.200 258)",
+          "oklch(72% 0.200 258)",
+          "oklch(84% 0.150 258)",
+          "oklch(95% 0.090 258)"
+        ]
+      },
+      "data-blue": {
+        "role": "primary",
+        "displayName": "Blue Accent",
+        "canonical": "NSColor.systemBlue. Light #007AFF, dark #0A84FF.",
+        "tonalRamp": [
+          "oklch(15% 0.090 258)",
+          "oklch(25% 0.150 258)",
+          "oklch(35% 0.200 258)",
+          "oklch(48% 0.200 258)",
+          "oklch(60% 0.200 258)",
+          "oklch(72% 0.200 258)",
+          "oklch(84% 0.150 258)",
+          "oklch(95% 0.090 258)"
+        ]
+      },
+      "data-teal": {
+        "role": "primary",
+        "displayName": "Teal Accent",
+        "canonical": "NSColor.systemTeal. Light #59ADC4, dark #6AC4DC.",
+        "tonalRamp": [
+          "oklch(15% 0.041 215)",
+          "oklch(25% 0.068 215)",
+          "oklch(35% 0.090 215)",
+          "oklch(48% 0.090 215)",
+          "oklch(60% 0.090 215)",
+          "oklch(72% 0.090 215)",
+          "oklch(84% 0.068 215)",
+          "oklch(95% 0.041 215)"
+        ]
+      },
+      "data-green": {
+        "role": "primary",
+        "displayName": "Green Accent",
+        "canonical": "NSColor.systemGreen. Light #28CD41, dark #32D74B.",
+        "tonalRamp": [
+          "oklch(15% 0.090 145)",
+          "oklch(25% 0.150 145)",
+          "oklch(35% 0.200 145)",
+          "oklch(48% 0.200 145)",
+          "oklch(60% 0.200 145)",
+          "oklch(72% 0.200 145)",
+          "oklch(84% 0.150 145)",
+          "oklch(95% 0.090 145)"
+        ]
+      },
+      "data-graphite": {
+        "role": "primary",
+        "displayName": "Graphite Accent",
+        "canonical": "NSColor.systemGray. Light #8E8E93, dark #98989D.",
+        "tonalRamp": [
+          "oklch(15% 0.005 285)",
+          "oklch(25% 0.007 285)",
+          "oklch(35% 0.010 285)",
+          "oklch(48% 0.010 285)",
+          "oklch(60% 0.010 285)",
+          "oklch(72% 0.010 285)",
+          "oklch(84% 0.007 285)",
+          "oklch(95% 0.005 285)"
+        ]
+      },
+      "second-series": {
+        "role": "secondary",
+        "displayName": "Neutral Second Series",
+        "canonical": "NSColor.systemGray, or NSColor.systemBlue when the accent is Graphite.",
+        "tonalRamp": [
+          "oklch(15% 0.005 285)",
+          "oklch(25% 0.007 285)",
+          "oklch(35% 0.010 285)",
+          "oklch(48% 0.010 285)",
+          "oklch(60% 0.010 285)",
+          "oklch(72% 0.010 285)",
+          "oklch(84% 0.007 285)",
+          "oklch(95% 0.005 285)"
+        ]
+      },
+      "waiting-purple": {
+        "role": "tertiary",
+        "displayName": "Waiting Purple",
+        "canonical": "NSColor.systemPurple. Light #AF52DE, dark #BF5AF2.",
+        "tonalRamp": [
+          "oklch(15% 0.090 310)",
+          "oklch(25% 0.150 310)",
+          "oklch(35% 0.200 310)",
+          "oklch(48% 0.200 310)",
+          "oklch(60% 0.200 310)",
+          "oklch(72% 0.200 310)",
+          "oklch(84% 0.150 310)",
+          "oklch(95% 0.090 310)"
+        ]
+      },
+      "pressure-orange": {
+        "role": "tertiary",
+        "displayName": "Pressure Orange",
+        "canonical": "NSColor.systemOrange. Light #FF9500, dark #FF9F0A.",
+        "tonalRamp": [
+          "oklch(15% 0.081 65)",
+          "oklch(25% 0.135 65)",
+          "oklch(35% 0.180 65)",
+          "oklch(48% 0.180 65)",
+          "oklch(60% 0.180 65)",
+          "oklch(72% 0.180 65)",
+          "oklch(84% 0.135 65)",
+          "oklch(95% 0.081 65)"
+        ]
+      },
+      "critical-red": {
+        "role": "tertiary",
+        "displayName": "Critical Red",
+        "canonical": "NSColor.systemRed. Light #FF3B30, dark #FF453A.",
+        "tonalRamp": [
+          "oklch(15% 0.099 28)",
+          "oklch(25% 0.165 28)",
+          "oklch(35% 0.220 28)",
+          "oklch(48% 0.220 28)",
+          "oklch(60% 0.220 28)",
+          "oklch(72% 0.220 28)",
+          "oklch(84% 0.165 28)",
+          "oklch(95% 0.099 28)"
+        ]
+      },
+      "window-paper": {
+        "role": "neutral",
+        "displayName": "Window Paper",
+        "canonical": "NSColor.windowBackgroundColor. Light #ECECEC, dark #323232.",
+        "tonalRamp": [
+          "oklch(15% 0.001 285)",
+          "oklch(25% 0.002 285)",
+          "oklch(35% 0.003 285)",
+          "oklch(48% 0.003 285)",
+          "oklch(60% 0.003 285)",
+          "oklch(72% 0.003 285)",
+          "oklch(84% 0.002 285)",
+          "oklch(95% 0.001 285)"
+        ]
+      },
+      "control-well": {
+        "role": "neutral",
+        "displayName": "Control Well",
+        "canonical": "NSColor.controlBackgroundColor. Light #FFFFFF, dark #1E1E1E.",
+        "tonalRamp": [
+          "oklch(15% 0.001 285)",
+          "oklch(25% 0.002 285)",
+          "oklch(35% 0.003 285)",
+          "oklch(48% 0.003 285)",
+          "oklch(60% 0.003 285)",
+          "oklch(72% 0.003 285)",
+          "oklch(84% 0.002 285)",
+          "oklch(95% 0.001 285)"
+        ]
+      },
+      "label-ink": {
+        "role": "neutral",
+        "displayName": "Label Ink",
+        "canonical": "NSColor.labelColor. Light rgba(0,0,0,0.85), dark rgba(255,255,255,0.85).",
+        "tonalRamp": [
+          "oklch(15% 0.001 285)",
+          "oklch(25% 0.002 285)",
+          "oklch(35% 0.003 285)",
+          "oklch(48% 0.003 285)",
+          "oklch(60% 0.003 285)",
+          "oklch(72% 0.003 285)",
+          "oklch(84% 0.002 285)",
+          "oklch(95% 0.001 285)"
+        ]
+      },
+      "secondary-label": {
+        "role": "neutral",
+        "displayName": "Secondary Label",
+        "canonical": "NSColor.secondaryLabelColor. Light rgba(0,0,0,0.50), dark rgba(255,255,255,0.55).",
+        "tonalRamp": [
+          "oklch(15% 0.001 285)",
+          "oklch(25% 0.002 285)",
+          "oklch(35% 0.003 285)",
+          "oklch(48% 0.003 285)",
+          "oklch(60% 0.003 285)",
+          "oklch(72% 0.003 285)",
+          "oklch(84% 0.002 285)",
+          "oklch(95% 0.001 285)"
+        ]
+      },
+      "separator-rule": {
+        "role": "neutral",
+        "displayName": "Separator Rule",
+        "canonical": "NSColor.separatorColor. Light rgba(0,0,0,0.10), dark rgba(255,255,255,0.10).",
+        "tonalRamp": [
+          "oklch(15% 0.001 285)",
+          "oklch(25% 0.002 285)",
+          "oklch(35% 0.003 285)",
+          "oklch(48% 0.003 285)",
+          "oklch(60% 0.003 285)",
+          "oklch(72% 0.003 285)",
+          "oklch(84% 0.002 285)",
+          "oklch(95% 0.001 285)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Glance header value."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Glance header title; sheets use the system headline style."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Glance text and menu rows."
+      },
+      "value": {
+        "displayName": "Value",
+        "purpose": "Stat values and status item titles."
+      },
+      "track-label": {
+        "displayName": "Track Label",
+        "purpose": "Track titles and the ruler time readout."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Track details and ruler minute labels."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "The recipe JSON editor only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "system-window",
+        "value": "NSWindow hasShadow = true",
+        "purpose": "The only shadow. The glance panel and floating instruments use the system window shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "none",
+        "value": "no custom animation",
+        "purpose": "State changes are immediate. Hover highlights on menu rows switch without a transition, like menu items."
+      }
+    ],
+    "materials": [
+      {
+        "name": "menu",
+        "value": "NSVisualEffectView.Material.menu, behindWindow",
+        "purpose": "Glance panel."
+      },
+      {
+        "name": "bar",
+        "value": "SwiftUI .bar",
+        "purpose": "Ruler and summary bar."
+      },
+      {
+        "name": "regular",
+        "value": "SwiftUI .regularMaterial",
+        "purpose": "Floating instruments."
+      }
+    ],
+    "opacities": [
+      {
+        "name": "series-fill",
+        "value": "0.28"
+      },
+      {
+        "name": "waiting-span",
+        "value": "0.35"
+      },
+      {
+        "name": "band",
+        "value": "0.75"
+      },
+      {
+        "name": "info-bar-tint",
+        "value": "0.12"
+      },
+      {
+        "name": "heat",
+        "value": "0.08 to 1.0"
+      },
+      {
+        "name": "grid",
+        "value": "0.6 of separator"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "window-min",
+        "value": "820x540"
+      },
+      {
+        "name": "window-default",
+        "value": "960x640"
+      },
+      {
+        "name": "glance",
+        "value": "310 wide"
+      },
+      {
+        "name": "settings",
+        "value": "500x420"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Dense Table",
+      "kind": "custom",
+      "refersTo": "denseTable",
+      "description": "Activity Monitor density: bordered, alternating rows, small control size, trailing monospaced numbers.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Process</th><th class=\"ds-num\">% CPU</th><th class=\"ds-num\">Memory</th><th class=\"ds-num\">PID</th></tr></thead><tbody><tr><td>WebContent</td><td class=\"ds-num\">1.8</td><td class=\"ds-num\">149 MB</td><td class=\"ds-num ds-dim\">13345</td></tr><tr><td>claude</td><td class=\"ds-num\">0.4</td><td class=\"ds-num\">772 MB</td><td class=\"ds-num ds-dim\">44872</td></tr><tr><td>codex</td><td class=\"ds-num\">0.2</td><td class=\"ds-num\">74.9 MB</td><td class=\"ds-num ds-dim\">41416</td></tr></tbody></table>",
+      "css": ".ds-table { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; font-size: 11px; border-collapse: collapse; width: 420px; border: 1px solid rgba(0,0,0,0.10); background: #FFFFFF; color: rgba(0,0,0,0.85); } .ds-table th { text-align: left; font-weight: 400; padding: 3px 6px; border-bottom: 1px solid rgba(0,0,0,0.10); border-right: 1px solid rgba(0,0,0,0.10); } .ds-table td { padding: 2px 6px; } .ds-table tbody tr:nth-child(even) { background: #F4F5F5; } .ds-table tbody tr:hover { background: #E8E8ED; } .ds-table tbody tr:focus-visible { background: #007AFF; color: #FFFFFF; outline: none; } .ds-num { text-align: right; font-variant-numeric: tabular-nums; } .ds-dim { color: rgba(0,0,0,0.50); }"
+    },
+    {
+      "name": "Series Track",
+      "kind": "custom",
+      "refersTo": "track-lane",
+      "description": "One track row: 168 pt header with title, value and detail, then an accent line over a 28 percent fill on the control well.",
+      "html": "<div class=\"ds-track\"><div class=\"ds-track-head\"><div class=\"ds-track-top\"><span>Total CPU</span><span class=\"ds-tnum\">18.4%</span></div><div class=\"ds-track-detail\">User 9.9% · System 8.5%</div></div><svg class=\"ds-track-lane\" viewBox=\"0 0 300 34\" preserveAspectRatio=\"none\"><path d=\"M0 31 L40 28 L60 20 L80 26 L120 24 L160 12 L200 22 L240 25 L300 27 L300 31 Z\" fill=\"#007AFF\" fill-opacity=\"0.28\"/><path d=\"M0 31 L40 28 L60 20 L80 26 L120 24 L160 12 L200 22 L240 25 L300 27\" fill=\"none\" stroke=\"#007AFF\" stroke-width=\"1\"/><line x1=\"220.5\" y1=\"0\" x2=\"220.5\" y2=\"34\" stroke=\"rgba(0,0,0,0.85)\" stroke-width=\"1\"/></svg></div>",
+      "css": ".ds-track { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; display: flex; height: 34px; width: 480px; border-bottom: 1px solid rgba(0,0,0,0.10); background: #ECECEC; color: rgba(0,0,0,0.85); } .ds-track:hover .ds-track-lane { cursor: col-resize; } .ds-track:focus-visible { outline: 2px solid #007AFF; outline-offset: -2px; } .ds-track-head { width: 168px; box-sizing: border-box; padding: 3px 10px; border-right: 1px solid rgba(0,0,0,0.10); } .ds-track-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 500; } .ds-tnum { font-weight: 400; font-variant-numeric: tabular-nums; } .ds-track-detail { font-size: 10px; color: rgba(0,0,0,0.50); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-track-lane { flex: 1; height: 34px; background: #FFFFFF; }"
+    },
+    {
+      "name": "Run Lane",
+      "kind": "custom",
+      "refersTo": "track-lane",
+      "description": "Run CPU in the accent, with purple spans at 35 percent where the run waited.",
+      "html": "<svg class=\"ds-runlane\" viewBox=\"0 0 300 38\" preserveAspectRatio=\"none\"><rect x=\"90\" y=\"3\" width=\"60\" height=\"32\" fill=\"#AF52DE\" fill-opacity=\"0.35\"/><path d=\"M0 35 L30 30 L50 14 L70 32 L90 35 L150 35 L170 20 L190 28 L300 33 L300 35 L0 35 Z\" fill=\"#007AFF\" fill-opacity=\"0.28\"/><path d=\"M0 35 L30 30 L50 14 L70 32 L90 35 L150 35 L170 20 L190 28 L300 33\" fill=\"none\" stroke=\"#007AFF\"/></svg>",
+      "css": ".ds-runlane { width: 312px; height: 38px; background: #FFFFFF; border-bottom: 1px solid rgba(0,0,0,0.10); display: block; } .ds-runlane:hover { background: #FAFAFA; } .ds-runlane:focus-visible { outline: 2px solid #007AFF; }"
+    },
+    {
+      "name": "Waiting Info Bar",
+      "kind": "custom",
+      "refersTo": "info-bar-waiting",
+      "description": "Full width bar above the tracks when a run waits. 12 percent purple tint, semibold finding, secondary detail, small button.",
+      "html": "<div class=\"ds-infobar\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\"><path d=\"M4 13 C2 11 2 9 2 7 L2 5 C2 4 3.5 4 3.5 5 L3.5 7 L4 2 C4 1 5.5 1 5.5 2 L5.5 6 L6 1 C6 0 7.5 0 7.5 1 L7.5 6 L8 2 C8 1 9.5 1 9.5 2 L9.5 7 L10.5 5.5 C11 4.5 12.5 5 12 6 L10 11 C9 13 8 13 7 13 Z\" fill=\"#AF52DE\"/></svg><strong>Claude Code is waiting for approval</strong><span class=\"ds-infobar-detail\">19:40:56 · lossfn · Bash · waiting 2 min</span><button class=\"ds-small-btn\">Show Runs</button></div>",
+      "css": ".ds-infobar { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; display: flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 12px; background: rgba(175,82,222,0.12); color: rgba(0,0,0,0.85); border-bottom: 1px solid rgba(0,0,0,0.10); width: 520px; } .ds-infobar strong { font-weight: 600; } .ds-infobar-detail { color: rgba(0,0,0,0.50); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-small-btn { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; font-size: 11px; padding: 1px 8px; border-radius: 4px; border: 0.5px solid rgba(0,0,0,0.18); background: #FFFFFF; color: rgba(0,0,0,0.85); } .ds-small-btn:hover { background: #F2F2F2; } .ds-small-btn:active { background: #E2E2E2; } .ds-small-btn:focus-visible { outline: 3px solid rgba(0,122,255,0.5); outline-offset: 1px; }"
+    },
+    {
+      "name": "Summary Bar Stat",
+      "kind": "custom",
+      "refersTo": "stat-value",
+      "description": "Activity Monitor style label over value, on the bar material, 22 pt apart.",
+      "html": "<div class=\"ds-summary\"><div class=\"ds-stat\"><span>User</span><b>9.9%</b></div><div class=\"ds-stat\"><span>System</span><b>8.5%</b></div><div class=\"ds-stat\"><span>Pressure</span><b class=\"ds-warn\">Warning</b></div></div>",
+      "css": ".ds-summary { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; display: flex; gap: 22px; padding: 9px 14px; background: rgba(246,246,246,0.9); border-top: 1px solid rgba(0,0,0,0.10); } .ds-stat { display: flex; flex-direction: column; gap: 2px; } .ds-stat span { font-size: 10px; color: rgba(0,0,0,0.50); } .ds-stat b { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: rgba(0,0,0,0.85); } .ds-stat:hover b { color: #000000; } .ds-stat:focus-visible { outline: 2px solid #007AFF; } .ds-warn { color: #FF9500 !important; }"
+    },
+    {
+      "name": "Glance Panel",
+      "kind": "card",
+      "refersTo": "glance-panel",
+      "description": "310 pt menu material panel hung from a status item: header, graph well, stats, menu rows.",
+      "html": "<div class=\"ds-glance\"><div class=\"ds-glance-head\"><span class=\"ds-glance-title\">CPU</span><span class=\"ds-glance-value\">17%</span></div><div class=\"ds-glance-detail\">Apple M4 Max</div><div class=\"ds-well\"></div><hr class=\"ds-sep\"><button class=\"ds-menurow\">Open GaugeMage</button><button class=\"ds-menurow\">Settings…</button><button class=\"ds-menurow\">Quit GaugeMage</button></div>",
+      "css": ".ds-glance { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; width: 310px; box-sizing: border-box; padding: 10px 5px 5px; border-radius: 10px; background: rgba(236,236,236,0.85); backdrop-filter: blur(30px); box-shadow: 0 8px 30px rgba(0,0,0,0.22); font-size: 13px; color: rgba(0,0,0,0.85); } .ds-glance-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 9px; } .ds-glance-title { font-weight: 600; } .ds-glance-value { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-glance-detail { font-size: 10px; color: rgba(0,0,0,0.50); padding: 0 9px 8px; } .ds-well { height: 44px; margin: 0 9px; border-radius: 4px; background: #FFFFFF; } .ds-sep { border: 0; border-top: 1px solid rgba(0,0,0,0.10); margin: 10px 5px 5px; } .ds-menurow { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; display: block; width: 100%; text-align: left; font-size: 13px; padding: 3px 9px; border: 0; border-radius: 4px; background: transparent; color: rgba(0,0,0,0.85); } .ds-menurow:hover, .ds-menurow:focus-visible { background: #007AFF; color: #FFFFFF; outline: none; }"
+    },
+    {
+      "name": "Run Glyph",
+      "kind": "chip",
+      "refersTo": "run-glyph",
+      "description": "18 pt slot per run state: purple hand or bubble when waiting, accent dot when active, hollow dot when idle.",
+      "html": "<div class=\"ds-runs\"><span class=\"ds-glyph ds-wait\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 14 14\"><path d=\"M4 13 C2 11 2 9 2 7 L2 5 C2 4 3.5 4 3.5 5 L3.5 7 L4 2 C4 1 5.5 1 5.5 2 L5.5 6 L6 1 C6 0 7.5 0 7.5 1 L7.5 6 L8 2 C8 1 9.5 1 9.5 2 L9.5 7 L10.5 5.5 C11 4.5 12.5 5 12 6 L10 11 C9 13 8 13 7 13 Z\" fill=\"#AF52DE\"/></svg></span><span>lossfn</span><span class=\"ds-status ds-waittext\">Waiting for approval</span><span class=\"ds-glyph\"><i class=\"ds-dot\"></i></span><span>sandprobe</span><span class=\"ds-status\">Active</span><span class=\"ds-glyph\"><i class=\"ds-ring\"></i></span><span>agent-cloud</span><span class=\"ds-status\">Idle since Nov 21</span></div>",
+      "css": ".ds-runs { font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; display: grid; grid-template-columns: 18px 110px auto; gap: 6px 6px; align-items: center; font-size: 12px; color: rgba(0,0,0,0.85); } .ds-glyph { width: 18px; display: flex; justify-content: center; } .ds-wait { color: #AF52DE; font-size: 12px; } .ds-dot { width: 8px; height: 8px; border-radius: 50%; background: #007AFF; } .ds-ring { width: 7px; height: 7px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.50); } .ds-status { color: rgba(0,0,0,0.50); } .ds-waittext { color: #AF52DE; } .ds-runs span:hover { text-decoration: none; } .ds-runs:focus-visible { outline: 2px solid #007AFF; }"
+    },
+    {
+      "name": "Accent Picker",
+      "kind": "input",
+      "refersTo": "accent-picker",
+      "description": "Settings swatches like System Settings: 16 pt circles, white center dot on the selected one.",
+      "html": "<div class=\"ds-accents\"><button class=\"ds-sw ds-sys ds-on\" aria-label=\"System\"></button><button class=\"ds-sw\" style=\"background:#007AFF\" aria-label=\"Blue\"></button><button class=\"ds-sw\" style=\"background:#59ADC4\" aria-label=\"Teal\"></button><button class=\"ds-sw\" style=\"background:#28CD41\" aria-label=\"Green\"></button><button class=\"ds-sw\" style=\"background:#8E8E93\" aria-label=\"Graphite\"></button></div>",
+      "css": ".ds-accents { display: flex; gap: 10px; } .ds-sw { width: 16px; height: 16px; border-radius: 50%; padding: 0; border: 0.5px solid rgba(0,0,0,0.12); position: relative; cursor: pointer; } .ds-sys { background: conic-gradient(#FF3B30, #FF9500, #FFCC00, #28CD41, #007AFF, #AF52DE, #FF3B30); } .ds-on::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: #FFFFFF; } .ds-sw:hover { transform: scale(1.08); } .ds-sw:focus-visible { outline: 3px solid rgba(0,122,255,0.5); outline-offset: 1px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Instrument Rack",
+    "overview": "GaugeMage is a native Mac instrument. It sits beside Activity Monitor, Xcode and Instruments, and iStat Menus, and it plays that category straight. Every surface uses system materials, system controls and the system font. Nothing is themed. The app has two containers. A compact glance panel hangs from the menu bar. A window holds a sidebar, a track area and a sortable table.\n\nThe build is dense, but it is simple. It shows more readings, not more controls. Tables use Activity Monitor density. Tracks share one 15 minute time axis, and one cursor scrubs every track and the table together. Color carries meaning, not decoration. One user-chosen accent draws data. Purple means an agent waits for you. Orange and red mean pressure.\n\nWeb-style cards, custom chrome and costume themes are out. An earlier set of named themes (Phosphor, Cobalt, Graphite) was retired. The app maps each stored theme name to the nearest accent.",
+    "keyCharacteristics": [
+      "System materials only: sidebar source list, unified toolbar, menu material glance, grouped Settings form.",
+      "One data accent, chosen from System, Blue, Teal, Green and Graphite.",
+      "Purple for waiting, orange and red for pressure, gray for the second series.",
+      "Activity Monitor tables: bordered, alternating rows, small control size.",
+      "System type with monospaced digits for every value.",
+      "One shared time axis and one playhead across all tracks."
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "Only the chosen accent draws data. The second series is gray. No other hue appears in a chart unless it carries a state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reserved Purple Rule",
+        "body": "Purple means an agent waits for you. No other state, series or control uses it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pressure Rule",
+        "body": "Orange and red mean pressure: warning and critical. They never draw an ordinary series.",
+        "section": "colors"
+      },
+      {
+        "name": "The Label Playhead Rule",
+        "body": "The cursor uses the label color, so it never reads as a data series.",
+        "section": "colors"
+      },
+      {
+        "name": "The Steady Digits Rule",
+        "body": "Every number on screen uses monospaced digits.",
+        "section": "typography"
+      },
+      {
+        "name": "The System Type Rule",
+        "body": "Use the system font and the system text styles. Do not add a custom face or a display size.",
+        "section": "typography"
+      },
+      {
+        "name": "The Material Rule",
+        "body": "Use system materials and system window shadows for depth. Never draw a custom shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do draw data in the chosen accent and the second series in systemGray (systemBlue under Graphite).",
+      "Do use systemPurple only for an agent that waits for you.",
+      "Do use systemOrange for warning and systemRed for critical, and nothing else in a chart.",
+      "Do build every table with denseTable(), trailing aligned numbers and monospaced digits.",
+      "Do put every new track on the shared time axis, with the label color playhead.",
+      "Do show exact moments with stamp() and table dates with shortStamp().",
+      "Do use system controls, system materials and the system font."
+    ],
+    "donts": [
+      "Do not add orange, red, pink or purple to the accent choices.",
+      "Do not draw a second series in a state color.",
+      "Do not add cards, custom chrome, custom shadows or named themes.",
+      "Do not use a custom typeface or proportional digits for values.",
+      "Do not bridge a gap in the samples with a line."
+    ]
+  }
+}

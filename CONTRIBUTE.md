@@ -26,11 +26,12 @@ The test suite runs offline by default. The live provider test is opt-in through
 
 | Area | Smoke check |
 | :--- | :--- |
-| CPU and GPU | Compare displayed CPU core IDs with the recorded sample. Verify the separate GPU count and device load, the history cursor, and **Float CPU & GPU**. The floating window continues to show live readings as the inspector is scrubbed. |
+| CPU and GPU | Compare the core lanes with the recorded sample. Verify the GPU track, the shared scrub cursor, and **Float CPU & GPU**. The chip meter continues to show live readings while the main window is scrubbed. |
+| Runs | Start a Claude Code or Codex session and check that it appears with its folder, CPU, and processes. Install hooks for one configuration, trigger an approval prompt, and check the purple state in the menu bar, glance panel, and window. Remove the hooks and check that other hooks in the file are unchanged. |
 | Network | Exercise Wi-Fi and Ethernet separately and together if you have both. Compare the default route label with macOS and check that the rate columns stay aligned as units change. |
 | Disk Space | Open the pane and verify it leaves the filesystem alone until you click **Scan**. Confirm the scanner can cancel and retains the last completed ranking. |
-| Wishes | Add a suggestion in one pane, switch panes, relaunch, then remove it. Check that an old recipe without a pane still opens in Overview. |
-| Presentation | Check light and dark appearance, theme consistency, tabular values, and keyboard interaction. |
+| Gauges | Add an idea to one pane, switch panes, relaunch, move it, then remove it. Check that an old recipe without a pane still opens from the sidebar. |
+| Presentation | Check light and dark appearance, each accent color, tabular values, and keyboard interaction. In a debug build, `GAUGEMAGE_SNAPSHOT=<folder>` renders every pane, a scrubbed CPU pane, the glance panels, and the General and Runs settings to PNG files without showing a window. Add `GAUGEMAGE_SNAPSHOT_DARK=1` for dark appearance. |
 | Website | Test the header installer link, view selector, all four themes, full-size previews, and mobile layout. |
 
 ## Package a local preview
