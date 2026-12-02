@@ -14,20 +14,21 @@
   <header>
     <a class="brand" href="#top"><img src="media/gauge.png" alt="" width="40" height="40">GaugeMage</a>
     <nav aria-label="Page navigation"><a href="#instruments">Instruments</a><a href="#install">Installation</a><a class="source" href="GaugeMage-source.zip" download>Source ↓</a></nav>
+    <a class="download" href="GaugeMage.dmg" download>Download for Mac <span aria-hidden="true">↓</span></a>
   </header>
   <main id="top">
     <section class="desktop" aria-labelledby="title">
-      <div class="menubar" aria-hidden="true"><span>GaugeMage</span><img src="media/menubar.webp" alt="" width="173" height="24"></div>
-      <div class="scene">
-        <div class="hero-copy">
-          <h1 id="title">Your Mac,<br>under the hood.</h1>
-          <p>Spot the process behind a CPU spike. See which link is carrying traffic. Keep the readings you care about in your Mac’s menu bar.</p>
-          <a class="download" href="GaugeMage.dmg" download>Download for Mac <span aria-hidden="true">↓</span></a>
-          <small>macOS 14+ · Apple silicon · <a href="#install">Unnotarized preview</a></small>
-        </div>
-        <figure class="meter">
+      <div class="hero-copy">
+        <h1 id="title">What’s keeping your Mac busy?</h1>
+        <p>Click a reading in your menu bar to see which processes are using CPU, which links are carrying traffic, and what changed in the last minute.</p>
+        <small>Apple silicon · macOS 14+<br><a href="#install">Unnotarized preview</a></small>
+      </div>
+      <figure class="meter">
+        <div class="scene">
+          <div class="menubar" aria-hidden="true"><span>GaugeMage</span><img src="media/menubar.webp" alt="" width="173" height="24"></div>
           <a id="meter-link" href="media/phosphor-inspector.webp" aria-label="Open full-size Phosphor Network inspector"><img id="meter" src="media/phosphor-inspector.webp" alt="Phosphor Network inspector showing throughput, active links, and traffic by process." width="1094" height="1224"></a>
-          <figcaption>
+        </div>
+        <figcaption>
             <select id="surface" aria-label="App view to preview">
               <option value="inspector">Network inspector</option>
               <option value="settings">Settings</option>
@@ -36,13 +37,12 @@
             <fieldset aria-label="Preview an instrument theme"><legend>Instrument theme</legend>
             <label><input type="radio" name="theme" value="phosphor" checked><span>Phosphor</span></label><label><input type="radio" name="theme" value="cobalt"><span>Cobalt</span></label><label><input type="radio" name="theme" value="ember"><span>Ember</span></label><label><input type="radio" name="theme" value="graphite"><span>Graphite</span></label>
           </fieldset></figcaption>
-        </figure>
-      </div>
+      </figure>
     </section>
     <div id="instruments" class="features">
       <section>
         <div><h2>What happened a minute ago?</h2>
-        <p>Scrub back to the hitch. See CPU load, swap-outs, disk activity, and the busiest processes at the same instant. Gaps show exactly when a reading went missing.</p></div>
+        <p>Drag the timeline back to a slowdown. Compare CPU load, swap-outs, disk activity, and the busiest processes at that moment. A blank interval marks a missing reading.</p></div>
         <a class="detail replay" href="media/minute.webp" aria-label="Open full-size one-minute timeline"><img src="media/minute.webp" width="1016" height="434" alt="The native history inspector aligns seven signals and the top CPU processes at the selected time." loading="lazy"></a>
       </section>
       <section>
