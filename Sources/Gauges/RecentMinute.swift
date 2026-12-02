@@ -24,6 +24,8 @@ struct MinuteEvidence {
 /// Every row shares the chip meter's thirty two-second slots, including its gaps.
 struct RecentMinute: View {
   let frames: [Reading], end: Date
+  /// The chosen data accent, not the macOS accent.
+  let accent: Color
   @State private var frozen: MinuteEvidence?
   @State private var index = 29
 
@@ -57,8 +59,8 @@ struct RecentMinute: View {
 
     func alertColor(_ value: Double?) -> Color? {
       switch (self, value) {
-      case (.pressure, 3), (.thermal, 4): return .red
-      case (.pressure, 2), (.thermal, 3): return .orange
+      case (.pressure, 3), (.thermal, 4): return InstrumentTheme.critical
+      case (.pressure, 2), (.thermal, 3): return InstrumentTheme.warning
       default: return nil
       }
     }
@@ -100,7 +102,7 @@ struct RecentMinute: View {
               guard let v else { continue }
               let h = max(1, min(1, v / ceiling) * size.height)
               let bar = CGRect(x: Double(i) * w, y: size.height - h, width: max(1, w - 1), height: h)
-              context.fill(Path(bar), with: .color(signal.alertColor(v) ?? .accentColor))
+              context.fill(Path(bar), with: .color(signal.alertColor(v) ?? accent))
             }
             let x = (Double(index) + 0.5) * w
             context.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.primary))

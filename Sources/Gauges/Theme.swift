@@ -28,7 +28,21 @@ struct InstrumentTheme {
     case "Green": Color(nsColor: .systemGreen)
     case "Teal": Color(nsColor: .systemTeal)
     case "Graphite": Color(nsColor: .systemGray)
-    default: .accentColor
+    default: Color(nsColor: systemAccent)
+    }
+  }
+
+  /// The macOS accent, unless it lands on a reserved hue (red, orange, pink or purple).
+  /// Then data draws in blue, as it does with the multicolor accent.
+  private static var systemAccent: NSColor {
+    NSColor(name: nil) { appearance in
+      var accent = NSColor.systemBlue
+      appearance.performAsCurrentDrawingAppearance {
+        accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .systemBlue
+      }
+      let reserved =
+        accent.saturationComponent > 0.2 && !(0.11...0.7).contains(accent.hueComponent)
+      return reserved ? .systemBlue : accent
     }
   }
 

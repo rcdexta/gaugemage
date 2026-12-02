@@ -323,7 +323,7 @@ struct MainWindow: View {
 
   @ViewBuilder private func table(_ r: Reading) -> some View {
     switch model.view {
-    case "Runs": RunTable(rows: model.runRoster.filter(matches))
+    case "Runs": RunTable(rows: model.runRoster.filter(matches), accent: skin.trace)
     case "Network":
       TrafficTable(rows: (r.traffic?.rows ?? []).filter { matches($0.name) }, runs: r.runs ?? [])
     case "Disk Space": FolderTable(usage: model.folderUsage, query: query)
@@ -376,8 +376,11 @@ struct MainWindow: View {
         Spacer()
         Button("What Happened Just Now?") { showingMinute = true }.controlSize(.small)
           .popover(isPresented: $showingMinute, arrowEdge: .top) {
-            RecentMinute(frames: model.history, end: model.selection ?? model.chipEnd ?? r.date)
-              .padding(12).frame(width: 520)
+            RecentMinute(
+              frames: model.history, end: model.selection ?? model.chipEnd ?? r.date,
+              accent: skin.trace
+            )
+            .padding(12).frame(width: 520)
           }
       }
     case "Memory":
@@ -502,6 +505,7 @@ struct Stat: View {
 
 private struct RunTable: View {
   let rows: [RunRow]
+  let accent: Color
   @State private var order = [
     KeyPathComparator(\RunRow.rank), KeyPathComparator(\RunRow.cpu, order: .reverse),
   ]
@@ -516,7 +520,7 @@ private struct RunTable: View {
       Table(rows.sorted(using: order), selection: $picked, sortOrder: $order) {
         TableColumn("Project", value: \.project) { row in
           HStack(spacing: 6) {
-            RunState(row: row).frame(width: 16)
+            RunState(row: row, accent: accent).frame(width: 16)
             Text(row.project).fontWeight(row.ended == nil ? .medium : .regular)
               .foregroundStyle(row.ended == nil ? .primary : .secondary)
           }.help(row.run.directory)
@@ -565,12 +569,13 @@ private struct RunTable: View {
 
 private struct RunState: View {
   let row: RunRow
+  let accent: Color
   var body: some View {
     Group {
       if row.ended != nil {
         Image(systemName: "stop.circle").foregroundStyle(.tertiary)
       } else {
-        RunGlyph(state: row.run.state)
+        RunGlyph(state: row.run.state, accent: accent)
       }
     }.accessibilityLabel(row.status)
   }

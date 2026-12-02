@@ -337,7 +337,7 @@ struct GlanceView: View {
           open("Runs")
         } label: {
           HStack(spacing: 7) {
-            RunGlyph(state: run.state)
+            RunGlyph(state: run.state, accent: skin.trace)
             VStack(alignment: .leading, spacing: 0) {
               Text(run.project).lineLimit(1)
               Text(run.agent + " · " + RunRow(run: run, ended: nil).status).font(.caption)
@@ -368,7 +368,7 @@ struct GlanceView: View {
     } label: {
       HStack(spacing: 7) {
         if let first = waiting.first {
-          RunGlyph(state: first.state)
+          RunGlyph(state: first.state, accent: skin.trace)
           Text(
             waiting.count == 1
               ? first.agent + " in " + first.project + " is waiting"
@@ -422,6 +422,8 @@ private struct Separator: View {
 
 struct RunGlyph: View {
   let state: String
+  /// The chosen data accent, not the macOS accent.
+  let accent: Color
   var body: some View {
     // One width for every state so the names beside it line up.
     Group {
@@ -429,7 +431,7 @@ struct RunGlyph: View {
       case "waiting": Image(systemName: "hand.raised.fill").foregroundStyle(InstrumentTheme.waiting)
       case "input": Image(systemName: "text.bubble.fill").foregroundStyle(InstrumentTheme.waiting)
       case "active":
-        Image(systemName: "circle.fill").imageScale(.small).foregroundStyle(Color.accentColor)
+        Image(systemName: "circle.fill").imageScale(.small).foregroundStyle(accent)
       default: Image(systemName: "circle").imageScale(.small).foregroundStyle(.secondary)
       }
     }.frame(width: 18)
