@@ -80,7 +80,7 @@ struct LatencyView: View {
           GridRow { Text(gateway); Text(remote) }.monospacedDigit()
         }.font(.caption)
       } else {
-        Text("Ping the IPv4 gateway and 1.1.1.1 while this inspector is open.")
+        Text("Ping the IPv4 gateway and 1.1.1.1 while this window is open.")
           .font(.caption).foregroundStyle(.secondary)
       }
     }.task(id: enabled && !stale ? device : nil) {

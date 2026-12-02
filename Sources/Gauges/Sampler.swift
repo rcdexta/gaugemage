@@ -42,10 +42,12 @@ final class Sampler {
   deinit { gm_clocks_close(clocks) }
   private var previousTicks = [UInt32](), previousTime = ProcessInfo.processInfo.systemUptime
   private var previousProcs = [Int32: (UInt64, UInt64)]()
+  private var fullNames = [Int32: (start: UInt64, name: String)]()
   private let network = NetworkLinks()
   private var previousSwapouts: UInt64?
   private var previousDisk: (Double, Double)?
   private let session = UUID(), traffic = TrafficSampler(), files = FileSampler()
+  private let runs = RunTracker()
   private var raw = [GMProcess](repeating: GMProcess(), count: max(4096, Int(procCount()) * 2))
   private static func procCount() -> Int32 { proc_listallpids(nil, 0) }
   func sample() -> Reading? {
@@ -78,20 +80,52 @@ final class Sampler {
     var procs = [ProcRow]()
     var rollup = [String: Double]()
     var next = [Int32: (UInt64, UInt64)]()
+    var tree = [RunProcess]()
+    tree.reserveCapacity(n)
     for i in 0..<n {
       var r = raw[i]
       next[r.pid] = (r.start, r.time_ns)
+      var name = withUnsafeBytes(of: &r.name) {
+        String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
+      }
+      // The kernel keeps 32 bytes of a name. The executable path has the rest.
+      if name.utf8.count >= 30 {
+        if let full = fullNames[r.pid], full.start == r.start {
+          name = full.name
+        } else {
+          var path = [CChar](repeating: 0, count: 4096)
+          let last =
+            proc_pidpath(r.pid, &path, UInt32(path.count)) > 0
+            ? URL(fileURLWithPath: String(cString: path)).lastPathComponent : ""
+          if last.hasPrefix(name) { name = last }
+          fullNames[r.pid] = (r.start, name)
+        }
+      }
       guard valid, let prev = previousProcs[r.pid], prev.0 == r.start, r.time_ns >= prev.1 else {
+        tree.append(RunProcess(pid: r.pid, ppid: r.ppid, name: name, load: 0, resident: Double(r.resident)))
         continue
       }
       let load = min(100, Double(r.time_ns - prev.1) / 1e9 / elapsed / Double(count) * 100)
-      let name = withUnsafeBytes(of: &r.name) {
-        String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
-      }
+      tree.append(RunProcess(pid: r.pid, ppid: r.ppid, name: name, load: load, resident: Double(r.resident)))
       if load > 0 { rollup[name, default: 0] += load }
       procs.append(ProcRow(pid: r.pid, name: name, cpu: load, resident: Double(r.resident)))
     }
     previousProcs = next
+    fullNames = fullNames.filter { next[$0.key] != nil }
+    let runReadings = runs.sample(tree, cores: count)
+    for i in procs.indices { procs[i].run = runs.owner[procs[i].pid] }
+    // nettop shortens names. Use the process table's name for the same pid, and its run.
+    var flows = traffic.latest()
+    if let rows = flows?.rows {
+      var names = [Int32: String]()
+      for p in tree { names[p.pid] = p.name }
+      flows?.rows = rows.map { row in
+        let (short, pid) = trafficName(row.name)
+        guard let id = Int32(pid) else { return row }
+        return TrafficRow(
+          name: (names[id] ?? short) + "." + pid, down: row.down, up: row.up, run: runs.owner[id])
+      }
+    }
     let busiest = procs.sorted { $0.cpu > $1.cpu }.prefix(24)
     let biggest = procs.sorted { $0.resident > $1.resident }.prefix(12)
     var seen = Set<Int32>()
@@ -129,7 +163,8 @@ final class Sampler {
       sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
       defaultDevice: defaultDevice, clusterMHz: clusterMHz,
-      traffic: traffic.latest(), external: files.latest(), swapOutPagesPerSecond: swapRate, diskCapacity: capacity, diskFree: free,
+      traffic: flows, external: files.latest(), swapOutPagesPerSecond: swapRate,
+      runs: runReadings, diskCapacity: capacity, diskFree: free,
       diskRead: diskR,
       diskWrite: diskW,
       gpu: deviceStats("IOAccelerator", "PerformanceStatistics").compactMap {

@@ -31,7 +31,7 @@ final class Model: ObservableObject {
   }
 
   @MainActor lazy var folderUsage = FolderUsage()
-  static let builtInSignals = ["CPU", "Network", "Memory", "Disk Space"]
+  static let builtInSignals = ["Runs", "CPU", "Memory", "Network", "Disk Space"]
   @Published var history = [Reading]()
   @Published var selection: Date?
   @Published var view = "CPU"
@@ -72,8 +72,8 @@ final class Model: ObservableObject {
       d.string(forKey: "cpuMenuStyle") ?? (d.object(forKey: "coreMenu") as? Bool).map {
         $0 ? "Cores" : "History"
       } ?? "Cores"
-    pins = d.stringArray(forKey: "pins") ?? ["CPU", "Network"]
-    palette = d.string(forKey: "palette") ?? "Phosphor"
+    pins = d.stringArray(forKey: "pins") ?? ["Runs", "CPU", "Network"]
+    palette = InstrumentTheme.accent(from: d.string(forKey: "palette"))
     appearance = d.string(forKey: "appearance") ?? "System"
     provider = d.string(forKey: "provider") ?? "Codex"
   }
@@ -240,6 +240,19 @@ final class Model: ObservableObject {
     pins.removeAll { $0 == id }
     try reloadRecipes()
   }
+  /// Live runs at the selected time, then runs that ended inside the retained history.
+  var runRoster: [RunRow] {
+    guard let r = selected else { return [] }
+    let live = r.runs ?? []
+    var seen = Set(live.map(\.id))
+    var ended = [RunRow]()
+    for frame in history.reversed() where frame.date <= r.date {
+      for run in frame.runs ?? [] where seen.insert(run.id).inserted {
+        ended.append(RunRow(run: run, ended: frame.date))
+      }
+    }
+    return live.map { RunRow(run: $0, ended: nil) } + ended
+  }
   var finding: (String, String) {
     guard let r = selected, let last = latest else {
       return ("Collecting first sample", "Measuring two counter readings to calculate rates.")
@@ -257,6 +270,13 @@ final class Model: ObservableObject {
         label + " · " + bytes(r.compressed) + " compressed · " + bytes(r.swap) + " swap"
       )
     }
+    if let run = r.runs?.first(where: { $0.state == "waiting" }) {
+      return (
+        run.agent + " is waiting for approval",
+        label + " · " + run.project + (run.tool.map { " · " + $0 } ?? "")
+          + (run.since.map { " · waiting " + elapsed(r.date.timeIntervalSince($0)) } ?? "")
+      )
+    }
     if r.thermal >= 2 {
       return (
         r.thermal == 3 ? "Critical thermal pressure" : "Serious thermal pressure",
@@ -270,8 +290,22 @@ final class Model: ObservableObject {
       )
     }
     if let warning = last.storageWarning { return ("Recording history is incomplete", warning) }
+    if let run = r.runs?.first(where: { $0.state == "input" }) {
+      return (
+        run.agent + " is waiting for your reply",
+        label + " · " + run.project
+          + (run.since.map { " · " + elapsed(r.date.timeIntervalSince($0)) } ?? "")
+      )
+    }
     if let free = r.diskFree, free < 5e9 {
       return ("Startup disk space is low", label + " · " + bytes(free) + " available")
+    }
+    if view == "Runs", let run = r.runs?.max(by: { $0.cpu < $1.cpu }), run.cpu > 0 {
+      return (
+        run.agent + " in " + run.project + " leads run CPU",
+        label + " · " + pct(run.cpu) + " of this Mac · " + bytes(run.resident) + " across "
+          + String(run.processes) + " processes"
+      )
     }
     if view == "CPU" || view == "Overview", let finding = chipFinding,
       selection == nil || finding.sample == r.date

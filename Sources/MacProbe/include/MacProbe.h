@@ -2,11 +2,13 @@
 #include <stdint.h>
 
 typedef struct {
-  int32_t pid;
+  int32_t pid, ppid;
   uint64_t start, time_ns, resident;
   char name[128];
 } GMProcess;
 int gm_processes(GMProcess *rows, int capacity);
+int gm_cwd(int32_t pid, char *path, int capacity, uint64_t *started);
+int32_t gm_parent(int32_t pid, char *name, int capacity);
 int gm_cpu(uint32_t *ticks, int capacity);
 int gm_network(const char *name, uint64_t *received, uint64_t *sent);
 typedef struct {

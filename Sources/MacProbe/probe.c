@@ -25,6 +25,11 @@ int gm_processes(GMProcess *rows, int capacity) {
     if (proc_name(pids[i], p->name, sizeof(p->name)) <= 0)
       continue;
     p->pid = pids[i];
+    struct proc_bsdshortinfo bsd;
+    p->ppid = proc_pidinfo(pids[i], PROC_PIDT_SHORTBSDINFO, 0, &bsd,
+                           sizeof(bsd)) == sizeof(bsd)
+                  ? (int32_t)bsd.pbsi_ppid
+                  : 0;
     p->start = info.ri_proc_start_abstime;
     p->time_ns =
         (uint64_t)((long double)(info.ri_user_time + info.ri_system_time) *
@@ -34,6 +39,29 @@ int gm_processes(GMProcess *rows, int capacity) {
   }
   free(pids);
   return n;
+}
+
+int gm_cwd(int32_t pid, char *path, int capacity, uint64_t *started) {
+  struct proc_vnodepathinfo info;
+  struct proc_bsdinfo bsd;
+  if (capacity <= 0 ||
+      proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, sizeof(info)) !=
+          sizeof(info) ||
+      proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, sizeof(bsd)) != sizeof(bsd))
+    return 0;
+  strlcpy(path, info.pvi_cdir.vip_path, (size_t)capacity);
+  *started = bsd.pbi_start_tvsec;
+  return (int)strlen(path);
+}
+
+int32_t gm_parent(int32_t pid, char *name, int capacity) {
+  struct proc_bsdshortinfo bsd;
+  if (proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &bsd, sizeof(bsd)) !=
+      sizeof(bsd))
+    return 0;
+  if (capacity > 0 && proc_name((int)bsd.pbsi_ppid, name, capacity) <= 0)
+    name[0] = 0;
+  return (int32_t)bsd.pbsi_ppid;
 }
 
 int gm_cpu(uint32_t *ticks, int capacity) {

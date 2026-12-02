@@ -3,6 +3,8 @@ import Foundation
 struct ProcRow: Codable, Identifiable {
   var id: Int32 { pid }
   let pid: Int32, name: String, cpu: Double, resident: Double
+  /// The agent run whose process tree contains this process.
+  var run: Int32? = nil
 }
 struct Reading: Codable, Identifiable {
   var id: Date { date }
@@ -38,6 +40,8 @@ struct Reading: Codable, Identifiable {
   var recorderDelayDate: Date? = nil
   var recorderDelay: Double? = nil, swapOutPagesPerSecond: Double? = nil
   var storageWarning: String? = nil
+  /// nil means this recording predates run tracking.
+  var runs: [RunReading]? = nil
   var diskCapacity: Double? = nil
   let diskFree: Double?, diskRead: Double?, diskWrite: Double?, gpu: Double?, battery: Double?
 }

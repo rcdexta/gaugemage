@@ -1,0 +1,96 @@
+#if DEBUG
+  import AppKit
+  import SwiftUI
+
+  /// Debug builds only. Renders the window panes and glance panels to PNG files without
+  /// showing a window, adding a status item or taking focus.
+  /// Usage: GAUGEMAGE_SNAPSHOT=<folder> [GAUGEMAGE_SNAPSHOT_DARK=1] [GAUGEMAGE_SNAPSHOT_WAIT=<seconds>]
+  /// .build/debug/GaugeMage
+  @MainActor
+  enum Snapshot {
+    static var folder: URL? {
+      ProcessInfo.processInfo.environment["GAUGEMAGE_SNAPSHOT"].map {
+        URL(fileURLWithPath: $0, isDirectory: true)
+      }
+    }
+
+    static func run(_ model: Model, into folder: URL) {
+      let dark = ProcessInfo.processInfo.environment["GAUGEMAGE_SNAPSHOT_DARK"] == "1"
+      NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let suffix = dark ? "-dark" : "-light"
+      let host = NSHostingController(
+        rootView: MainWindow(model: model, detach: { _, _ in }, settings: { _ in }))
+      host.sceneBridgingOptions = [.toolbars, .title]
+      let window = NSWindow(contentViewController: host)
+      window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+      window.toolbarStyle = .unified
+      window.setContentSize(NSSize(width: 960, height: 640))
+      var steps: [() -> Void] = []
+      for pane in Model.builtInSignals + model.recipes.prefix(1).map({ Pane.gauge($0.id) }) {
+        steps.append { model.view = pane }
+        steps.append {
+          save(window.contentView?.superview, folder, "window-" + slug(pane) + suffix)
+        }
+      }
+      // The shared cursor, scrubbed a third of the way back.
+      steps.append {
+        model.view = "CPU"
+        model.selection = model.history.dropLast(model.history.count / 3).last?.date
+      }
+      steps.append { save(window.contentView?.superview, folder, "window-cpu-scrubbed" + suffix) }
+      steps.append { model.selection = nil }
+      for pane in [Preferences.Pane.general, .runs] {
+        steps.append {
+          let view = NSHostingView(rootView: Preferences(model: model, pane: pane))
+          view.frame = NSRect(x: 0, y: 0, width: 500, height: 420)
+          let sheet = NSWindow(
+            contentRect: view.frame, styleMask: .titled, backing: .buffered, defer: false)
+          sheet.contentView = view
+          view.layoutSubtreeIfNeeded()
+          save(view, folder, "settings-" + slug(pane.rawValue) + suffix)
+        }
+      }
+      for key in ["Runs", "CPU", "Memory", "Network"] {
+        steps.append {
+          let view = NSHostingView(
+            rootView: GlanceView(
+              model: model, key: key, open: { _ in }, settings: { _ in }, resized: { _ in }
+            )
+            .background(Color(nsColor: .windowBackgroundColor)))
+          view.frame = NSRect(origin: .zero, size: view.fittingSize)
+          let panel = NSWindow(
+            contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+          panel.contentView = view
+          view.layoutSubtreeIfNeeded()
+          save(view, folder, "glance-" + slug(key) + suffix)
+        }
+      }
+      steps.append { NSApp.terminate(nil) }
+      // Record for a while so run lanes have history, then give SwiftUI a moment between steps.
+      let wait = Double(ProcessInfo.processInfo.environment["GAUGEMAGE_SNAPSHOT_WAIT"] ?? "") ?? 7
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(wait))
+        for step in steps {
+          step()
+          try? await Task.sleep(for: .milliseconds(800))
+        }
+      }
+    }
+
+    private static func slug(_ s: String) -> String {
+      s.lowercased().replacingOccurrences(of: " ", with: "-").replacingOccurrences(
+        of: ":", with: "-")
+    }
+
+    private static func save(_ view: NSView?, _ folder: URL, _ name: String) {
+      guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+        return
+      }
+      view.layoutSubtreeIfNeeded()
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try? rep.representation(using: .png, properties: [:])?.write(
+        to: folder.appendingPathComponent(name + ".png"))
+    }
+  }
+#endif

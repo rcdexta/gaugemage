@@ -13,59 +13,6 @@ enum Instrument: Equatable {
   }
 }
 
-struct TearOffHandle: NSViewRepresentable {
-  let instrument: Instrument
-  let detach: (Instrument, NSPoint?) -> Void
-  final class Handle: NSButton {
-    var show: ((NSPoint?) -> Void)?
-    @objc func clicked() { show?(nil) }
-    private var start: NSPoint?
-    private var dragged = false
-    override func mouseDown(with event: NSEvent) {
-      start = window?.convertPoint(toScreen: event.locationInWindow)
-      dragged = false
-    }
-    override func mouseDragged(with event: NSEvent) {
-      guard let start, let point = window?.convertPoint(toScreen: event.locationInWindow) else {
-        return
-      }
-      if hypot(point.x - start.x, point.y - start.y) >= 4 { dragged = true }
-    }
-    override func mouseUp(with event: NSEvent) {
-      guard start != nil else { return }
-      let point = window?.convertPoint(toScreen: event.locationInWindow)
-      start = nil
-      show?(dragged ? point : nil)
-    }
-  }
-  func makeNSView(context: Context) -> Handle {
-    let b = Handle()
-    b.isBordered = false
-    b.image =
-      NSImage(systemSymbolName: "macwindow.badge.plus", accessibilityDescription: nil)
-      ?? NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: nil)
-    b.imagePosition = .imageOnly
-    b.target = b
-    b.action = #selector(Handle.clicked)
-    return b
-  }
-  func updateNSView(_ b: Handle, context: Context) {
-    if instrument == .chip {
-      b.title = " Float CPU & GPU"
-      b.imagePosition = .imageLeading
-      b.bezelStyle = .rounded
-      b.isBordered = true
-      b.controlSize = .small
-    }
-    b.font = .systemFont(ofSize: 11, weight: .medium)
-    b.toolTip = instrument == .chip
-      ? "Click to open a floating CPU and GPU monitor, or drag to place it."
-      : "Click or drag to float " + instrument.title
-    b.setAccessibilityLabel(instrument == .chip ? "Float CPU and GPU" : "Float " + instrument.title)
-    b.show = { point in detach(instrument, point) }
-  }
-}
-
 struct FloatingInstrument: View {
   @ObservedObject var model: Model
   let instrument: Instrument
@@ -78,13 +25,13 @@ struct FloatingInstrument: View {
       if let r = model.latest {
         if model.stale {
           HStack {
+            Image(systemName: "clock.badge.exclamationmark").foregroundStyle(InstrumentTheme.warning)
             Text(
               "Last sample \(max(0, Int((model.chipEnd ?? Date()).timeIntervalSince(r.date)))) s ago"
             ).bold()
             Spacer()
-            Text("Values from " + timeFormat.string(from: r.date))
-          }.font(.caption).monospacedDigit().padding(4).foregroundStyle(skin.paper).background(
-            skin.ink)
+            Text("Values from " + timeFormat.string(from: r.date)).foregroundStyle(skin.muted)
+          }.font(.caption).monospacedDigit()
         }
         switch instrument {
         case .chip:
@@ -94,14 +41,17 @@ struct FloatingInstrument: View {
           )
           .contextMenu { if let close { Button("Close chip meter", action: close) } }
           if !model.stale, let finding = model.chipFinding {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
+              Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(InstrumentTheme.warning)
               VStack(alignment: .leading) {
-                Text((skin.name == "Phosphor" ? "WARN · " : "") + finding.title).bold()
-                if !finding.detail.isEmpty { Text("Top CPU · " + finding.detail).lineLimit(1) }
+                Text(finding.title).bold()
+                if !finding.detail.isEmpty {
+                  Text("Top CPU · " + finding.detail).lineLimit(1).foregroundStyle(skin.muted)
+                }
               }
               Spacer()
-              Button("Inspect ›", action: inspect)
-            }.font(.caption).padding(4).foregroundStyle(skin.paper).background(skin.ink)
+              Button("Inspect", action: inspect).controlSize(.small)
+            }.font(.caption)
           }
         case .network:
           Text("↓ " + rate(r.rx) + "    ↑ " + rate(r.tx)).monospacedDigit()
@@ -121,7 +71,7 @@ struct FloatingInstrument: View {
     }.padding(.horizontal, instrument == .chip ? 8 : 9).padding(
       .vertical, instrument == .chip ? 7 : 9
     ).frame(width: instrument == .chip ? 360 : 290, alignment: .leading)
-      .font(.system(size: 12, design: skin.design)).foregroundStyle(skin.ink).background(skin.paper)
+      .font(.system(size: 12)).foregroundStyle(skin.ink).background(.regularMaterial)
   }
 }
 
