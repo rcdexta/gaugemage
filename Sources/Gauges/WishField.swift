@@ -4,6 +4,7 @@ import SwiftUI
 /// Let the field editor dispatch ordinary text input and palette navigation separately.
 struct WishField: NSViewRepresentable {
   @Binding var text: String
+  let monospaced: Bool
   let focusRequest: Int
   let completion: () -> String?
   let activate: () -> Void
@@ -62,13 +63,14 @@ struct WishField: NSViewRepresentable {
     field.isSelectable = true
     field.bezelStyle = .roundedBezel
     field.isBezeled = true
-    field.font = .systemFont(ofSize: 13)
     field.delegate = context.coordinator
     field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     return field
   }
   func updateNSView(_ field: Field, context: Context) {
     context.coordinator.input = self
+    let font: NSFont = monospaced ? .monospacedSystemFont(ofSize: 12, weight: .regular) : .systemFont(ofSize: 13)
+    if field.font != font { field.font = font }
     field.activate = activate
     if context.coordinator.lastFocusRequest != focusRequest {
       context.coordinator.lastFocusRequest = focusRequest

@@ -26,8 +26,14 @@
           <small>macOS 14+ · Apple silicon · <a href="#install">Unnotarized preview</a></small>
         </div>
         <figure class="meter">
-          <a id="meter-link" href="media/phosphor.webp" aria-label="Open full-size Phosphor chip meter"><img id="meter" src="media/phosphor.webp" alt="Phosphor floating chip meter with 16 CPU core histories and GPU load on an M4 Max." width="720" height="446"></a>
-          <figcaption><fieldset aria-label="Preview an instrument theme"><legend>Instrument theme</legend>
+          <a id="meter-link" href="media/phosphor-inspector.webp" aria-label="Open full-size Phosphor Network inspector"><img id="meter" src="media/phosphor-inspector.webp" alt="Phosphor Network inspector showing throughput, active links, and traffic by process." width="1094" height="1224"></a>
+          <figcaption>
+            <select id="surface" aria-label="App view to preview">
+              <option value="inspector">Network inspector</option>
+              <option value="settings">Settings</option>
+              <option value="chip">Chip meter</option>
+            </select>
+            <fieldset aria-label="Preview an instrument theme"><legend>Instrument theme</legend>
             <label><input type="radio" name="theme" value="phosphor" checked><span>Phosphor</span></label><label><input type="radio" name="theme" value="cobalt"><span>Cobalt</span></label><label><input type="radio" name="theme" value="ember"><span>Ember</span></label><label><input type="radio" name="theme" value="graphite"><span>Graphite</span></label>
           </fieldset></figcaption>
         </figure>

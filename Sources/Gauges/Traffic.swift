@@ -93,13 +93,13 @@ struct NetworkRateRow: View {
 }
 
 struct NetworkProcesses: View {
-  let sample: TrafficSample?, time: Date, ink: Color
+  let sample: TrafficSample?, time: Date, skin: InstrumentTheme
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
-      Text("Traffic by process · external interfaces").font(.caption).foregroundStyle(.secondary)
+      Text("Traffic by process · external interfaces").modifier(TableHeading(skin: skin))
       if let sample, time.timeIntervalSince(sample.date) < 18 {
         ForEach(sample.rows) { r in
-          NetworkRateRow(name: r.name, down: r.down, up: r.up, labelColor: ink)
+          NetworkRateRow(name: r.name, down: r.down, up: r.up, labelColor: skin.ink).foregroundStyle(skin.ink)
         }
         Text("Measured " + timeFormat.string(from: sample.date)).font(.caption2).foregroundStyle(
           .secondary)

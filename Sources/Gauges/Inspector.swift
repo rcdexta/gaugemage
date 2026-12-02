@@ -122,13 +122,13 @@ struct Inspector: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text("GaugeMage").font(.headline)
+        Text("GaugeMage").font(skin.heading)
         Spacer()
         Text(
           "\(ProcessInfo.processInfo.processorCount) cores · "
             + String(
               format: "%.0f GiB", Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824)
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(.caption).monospacedDigit()
         Button(action: settings) { Image(systemName: "gearshape") }.help("Settings")
           .accessibilityLabel("Settings")
         Menu {
@@ -136,13 +136,17 @@ struct Inspector: View {
           Button("Quit GaugeMage", action: quit)
         } label: {
           Image(systemName: "ellipsis.circle")
-        }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("GaugeMage menu")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("GaugeMage menu")
       }
+      .buttonStyle(.plain)
+      .foregroundStyle(skin.mastheadInk)
+      .padding(.horizontal, 12).padding(.vertical, 7)
+      .background(skin.mastheadPaper).padding(.horizontal, -12).padding(.top, -12)
       let finding = model.finding
       HStack {
         VStack(alignment: .leading, spacing: 3) {
-          Text(finding.0).font(.system(size: 15, weight: .semibold))
-          Text(finding.1).font(.caption).foregroundStyle(.secondary)
+          Text(finding.0).font(skin.heading).foregroundStyle(skin.ink)
+          Text(finding.1).font(.caption).foregroundStyle(skin.muted)
         }
         Spacer()
         if let r = model.selected, !model.stale {
@@ -241,20 +245,20 @@ struct Inspector: View {
             Text("Widget ideas")
             Spacer()
             Text("↑↓ choose   ⇥ complete   ↩ add")
-          }.font(.caption).foregroundStyle(.secondary)
+          }.font(.caption).foregroundStyle(skin.muted)
           ForEach(Array(choices.enumerated()), id: \.element.id) { i, item in
             Button {
               addIdea(item.recipe)
             } label: {
               HStack {
-                Image(systemName: "waveform.path.ecg").foregroundStyle(.secondary)
-                Text(item.text)
+                Image(systemName: "waveform.path.ecg").foregroundStyle(skin.muted)
+                Text(item.text).foregroundStyle(skin.ink)
                 Spacer()
-                if i == highlighted { Image(systemName: "return").foregroundStyle(.secondary) }
+                if i == highlighted { Image(systemName: "return").foregroundStyle(skin.muted) }
               }.padding(.horizontal, 6).padding(.vertical, 3).contentShape(Rectangle())
             }
             .buttonStyle(.plain).background(
-              i == highlighted ? Color.accentColor.opacity(0.16) : .clear,
+              i == highlighted ? skin.trace.opacity(0.16) : .clear,
               in: RoundedRectangle(cornerRadius: 4))
           }
           if !wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -266,7 +270,7 @@ struct Inspector: View {
         }.font(.system(size: 12))
       } else if suggesting && !wish.isEmpty && !generating {
         Text("No local match. Press Return to ask " + model.provider + ".")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.caption).foregroundStyle(skin.muted)
       }
       HStack {
         Button {
@@ -277,7 +281,7 @@ struct Inspector: View {
         }.buttonStyle(.bordered)
           .help("Browse widget ideas").accessibilityLabel("Browse widget ideas")
         WishField(
-          text: $wish, focusRequest: wishFocus,
+          text: $wish, monospaced: skin.design == .monospaced, focusRequest: wishFocus,
           completion: {
             guard suggesting, !wish.isEmpty, choices.indices.contains(highlighted),
               choices[highlighted].text != wish
@@ -306,13 +310,15 @@ struct Inspector: View {
           }.help("Submit wish").accessibilityLabel("Submit wish")
         }
       }.controlSize(.small)
+        .padding(5)
+        .background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
       HStack {
         Text(model.stale ? "Recorder overdue" : "Local recorder")
         Spacer()
         Text("2 s sampling · 15 min view · 24 h journal")
-      }.font(.caption2).foregroundStyle(.secondary)
-    }.font(.system(size: 12)).controlSize(.small)
-      .padding(12).frame(width: 545, height: 610)
+      }.font(.caption2).foregroundStyle(skin.muted)
+    }.font(skin.bodyFont).controlSize(.small)
+      .padding(12).frame(width: 545, height: 610).background(skin.paper)
       .onChange(of: model.customWish) { _, result in
         if case .ready(let recipe, let pane) = result, pane == model.view, draft == nil, recipe.sensor != .fileValue {
           preview(recipe, custom: true)
@@ -466,9 +472,9 @@ struct Inspector: View {
   }
   private func info(_ name: String, _ value: String) -> some View {
     HStack(alignment: .firstTextBaseline) {
-      Text(name).foregroundStyle(.secondary)
+      Text(name).foregroundStyle(skin.muted)
       Spacer()
-      Text(value).monospacedDigit().lineLimit(2)
+      Text(value).monospacedDigit().lineLimit(2).foregroundStyle(skin.ink)
     }
   }
   private func handle(_ instrument: Instrument) -> some View {
@@ -546,9 +552,9 @@ struct Inspector: View {
       "User / system / idle",
       pct(r.user) + "  /  " + pct(r.system) + "  /  " + pct(max(0, 100 - r.cpu)))
     HStack {
-      Text(ChipHardware.current.name).font(.headline)
+      Text(ChipHardware.current.name).font(skin.heading).foregroundStyle(skin.ink)
       Spacer()
-      Text("Per-core history in chip meter").font(.caption).foregroundStyle(.secondary)
+      Text("Per-core history in chip meter").font(.caption).foregroundStyle(skin.muted)
     }
     VStack(spacing: 2) {
       ForEach(ChipHardware.current.groups(for: r.cores.count), id: \.title) { bank in
@@ -581,11 +587,11 @@ struct Inspector: View {
     HStack(spacing: 7) {
       HStack(spacing: 4) {
         Text(name).bold()
-        Text(count).foregroundStyle(.secondary)
+        Text(count).foregroundStyle(skin.muted)
       }.frame(width: 172, alignment: .leading)
       LoadScale(value: value, skin: skin, gpu: name == "GPU").background(skin.paper)
       Text(pct(value)).bold().frame(width: 48, alignment: .trailing)
-      Text(clock).foregroundStyle(.secondary).frame(width: 65, alignment: .trailing)
+      Text(clock).foregroundStyle(skin.muted).frame(width: 65, alignment: .trailing)
         .help(clock == "—" ? "Clock unavailable" : CoreBank.clockHelp)
     }.font(.system(size: 11)).monospacedDigit().frame(height: 19)
   }
@@ -597,7 +603,7 @@ struct Inspector: View {
         Text("PID").frame(width: 45, alignment: .trailing)
         Text("CPU · Mac").frame(width: 80, alignment: .trailing)
         Text("Resident").frame(width: 82, alignment: .trailing)
-      }.font(.caption).foregroundStyle(.secondary)
+      }.modifier(TableHeading(skin: skin))
       ForEach(Array(rows.prefix(8))) { p in
         Divider()
         Button {
@@ -609,7 +615,7 @@ struct Inspector: View {
             Text(String(p.pid)).frame(width: 45, alignment: .trailing)
             Text(pct(p.cpu)).frame(width: 80, alignment: .trailing)
             Text(bytes(p.resident)).frame(width: 82, alignment: .trailing)
-          }.monospacedDigit().padding(.vertical, 3).contentShape(Rectangle())
+          }.monospacedDigit().foregroundStyle(skin.ink).padding(.vertical, 3).contentShape(Rectangle())
         }.buttonStyle(.plain).help("Preview CPU gauge for " + p.name)
       }
     }
@@ -659,17 +665,17 @@ struct Inspector: View {
     if model.selection == nil { LatencyView(device: r.defaultDevice, stale: model.stale) }
     if let route = r.routeLabel { info("Default route", route) }
     if let links = r.links {
-      if links.isEmpty { Text("No active network links").foregroundStyle(.secondary) }
+      if links.isEmpty { Text("No active network links").foregroundStyle(skin.muted) }
       ForEach(links) { link in
         NetworkRateRow(
           name: link.transport + " (" + link.device + ")", down: link.down,
-          up: link.up, labelColor: .secondary)
+          up: link.up, labelColor: skin.muted)
       }
     } else {
       info("Recorded interface", r.networkLabel)
     }
     info("Received / sent on recorded links", bytes(r.received) + " / " + bytes(r.sent))
-    NetworkProcesses(sample: r.traffic, time: r.date, ink: .primary)
+    NetworkProcesses(sample: r.traffic, time: r.date, skin: skin)
   }
   @ViewBuilder private func systemRows(_ r: Reading) -> some View {
     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {

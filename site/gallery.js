@@ -1,15 +1,22 @@
 const meter = document.getElementById("meter");
 const fullSize = document.getElementById("meter-link");
+const surface = document.getElementById("surface");
 function updateMeter() {
   const selected = document.querySelector('input[name="theme"]:checked');
-  const theme = selected.nextElementSibling.textContent;
-  const image = "media/" + selected.value + ".webp";
+  const title = selected.nextElementSibling.textContent + " " + surface.selectedOptions[0].text;
+  const suffix = surface.value === "chip" ? "" : "-" + surface.value;
+  const image = "media/" + selected.value + suffix + ".webp";
   meter.src = image;
-  meter.alt = theme + " chip meter showing the same M4 Max CPU and GPU readings.";
+  meter.alt = title + ". " + {
+    inspector: "Network throughput, active links, and traffic by process.",
+    settings: "Appearance controls, four theme tiles, and a chip meter preview.",
+    chip: "Per-core CPU activity and GPU load on an M4 Max."
+  }[surface.value];
   fullSize.href = image;
-  fullSize.setAttribute("aria-label", "Open full-size " + theme + " chip meter");
+  fullSize.dataset.title = title;
+  fullSize.setAttribute("aria-label", "Open full-size " + title);
 }
-document.querySelector(".meter fieldset").addEventListener("change", updateMeter);
+document.querySelector(".meter figcaption").addEventListener("change", updateMeter);
 window.addEventListener("pageshow", updateMeter);
 
 const preview = document.querySelector("dialog");
@@ -21,7 +28,7 @@ for (const link of document.querySelectorAll("#meter-link, .detail")) {
     previewImage.src = link.href;
     previewImage.alt = link.querySelector("img").alt;
     document.getElementById("preview-title").textContent =
-      link === fullSize ? document.querySelector('input[name="theme"]:checked + span').textContent + " chip meter" :
+      link === fullSize ? fullSize.dataset.title :
       link.closest("section").querySelector("h2").textContent;
     preview.showModal();
   });

@@ -24,6 +24,17 @@ struct Preferences: View {
   let pane: Pane
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(pane == .appearance ? model.palette : pane.rawValue)
+        .font(skin.heading).foregroundStyle(skin.mastheadInk)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20).padding(.vertical, 9)
+        .background(skin.mastheadPaper)
+      settingsForm
+    }.frame(width: 490, height: 500).background(skin.paper)
+  }
+
+  private var settingsForm: some View {
     Form {
       switch pane {
       case .appearance:
@@ -32,7 +43,8 @@ struct Preferences: View {
             ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
           }.pickerStyle(.segmented)
         }
-        Section("Instrument theme") {
+        .listRowBackground(skin.well)
+        Section("Theme") {
           LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
             ForEach(InstrumentTheme.names, id: \.self) { name in
               Button {
@@ -44,13 +56,14 @@ struct Preferences: View {
             }
           }.padding(.vertical, 4)
         }
+        .listRowBackground(skin.well)
         if let reading = model.latest {
           Section("Chip meter preview") {
             ChipView(frames: model.history, reading: reading, skin: skin, end: model.chipEnd,
               stale: model.stale)
               .padding(8).foregroundStyle(skin.ink)
               .background(skin.paper, in: RoundedRectangle(cornerRadius: 6))
-          }
+          }.listRowBackground(skin.well)
         }
       case .menuBar:
         Section("Pinned signals") {
@@ -66,6 +79,7 @@ struct Preferences: View {
               }))
           }
         }
+        .listRowBackground(skin.well)
         Section {
           Picker("CPU graph", selection: $model.cpuMenuStyle) {
             Text("One bar per core").tag("Cores")
@@ -73,6 +87,7 @@ struct Preferences: View {
             Text("Total load history").tag("History")
           }
         }
+        .listRowBackground(skin.well)
       case .wishes:
         Section {
           Picker("Draft custom wishes with", selection: $model.provider) {
@@ -82,6 +97,7 @@ struct Preferences: View {
         } footer: {
           Text("Suggestions run locally. Submitting a custom wish sends its text to your signed-in command-line provider.")
         }
+        .listRowBackground(skin.well)
         Section("Gauge files") {
           HStack {
             Button("Open gauge files") { NSWorkspace.shared.open(Paths.recipes) }
@@ -89,9 +105,10 @@ struct Preferences: View {
               do { try model.reloadRecipes() } catch { model.issue = error.localizedDescription }
             }
           }
-        }
+        }.listRowBackground(skin.well)
       }
-    }.formStyle(.grouped).frame(width: 490, height: 500)
+    }.formStyle(.grouped).scrollContentBackground(.hidden).scrollIndicators(.never)
+      .font(skin.bodyFont).foregroundStyle(skin.ink, skin.muted)
   }
 }
 

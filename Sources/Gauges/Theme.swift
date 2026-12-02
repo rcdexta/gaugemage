@@ -13,8 +13,8 @@ struct InstrumentTheme {
     case "Cobalt":
       hex =
         dark
-        ? [0x123075, 0x0a2052, 0xeff6ff, 0xb0c9ef, 0x6de9ff, 0xffb6dd, 0x36558d]
-        : [0xd8e9ff, 0xefF6ff, 0x102b72, 0x365994, 0x004fa6, 0x862460, 0x93b6e6]
+        ? [0x162d4b, 0x0c1f37, 0xe5effa, 0xadc4df, 0x66dcff, 0xf2b4d3, 0x3c5978]
+        : [0xe1ecf7, 0xf4f8fc, 0x15335a, 0x405f80, 0x07599b, 0x83305c, 0x9bb3c8]
       design = .default
       radius = 1
     case "Ember":
@@ -34,8 +34,8 @@ struct InstrumentTheme {
     default:
       hex =
         dark
-        ? [0x081009, 0x020602, 0xb9f6bf, 0x83b58a, 0x6ef07c, 0xffb547, 0x2c4e30]
-        : [0xd7edcc, 0xecf9e4, 0x13351b, 0x3b6441, 0x155b27, 0x755718, 0x94b695]
+        ? [0x0c1710, 0x060d08, 0xc8ecd0, 0x94b79d, 0x7aef90, 0xffbe66, 0x324c39]
+        : [0xe0eadc, 0xf0f5eb, 0x16391f, 0x405e45, 0x205e32, 0x775115, 0x9eaf9b]
       design = .monospaced
       radius = 2
     }
@@ -55,7 +55,24 @@ struct InstrumentTheme {
   var heading: Font {
     .system(
       size: name == "Ember" ? 17 : 15, weight: name == "Graphite" ? .black : .semibold,
-      design: design)
+      design: design).width(name == "Cobalt" ? .condensed : .standard)
+  }
+  var bodyFont: Font {
+    .system(size: 12, design: name == "Phosphor" ? .monospaced : .default)
+  }
+  var mastheadPaper: Color {
+    switch name {
+    case "Graphite": ink
+    case "Cobalt": Color(red: 0.08, green: 0.20, blue: 0.36)
+    default: well
+    }
+  }
+  var mastheadInk: Color {
+    switch name {
+    case "Graphite": paper
+    case "Cobalt": .white
+    default: ink
+    }
   }
   func drawGrid(_ ctx: GraphicsContext, _ size: CGSize) {
     var p = Path()
@@ -76,6 +93,18 @@ struct InstrumentTheme {
       p, with: .color(rule.opacity(name == "Phosphor" ? 0.55 : 0.7)),
       style: StrokeStyle(
         lineWidth: name == "Graphite" ? 0.85 : 0.6, dash: name == "Ember" ? [1, 3] : []))
+  }
+}
+
+struct TableHeading: ViewModifier {
+  let skin: InstrumentTheme
+  func body(content: Content) -> some View {
+    content.font(.system(size: 11, weight: .semibold, design: skin.design))
+      .foregroundStyle(skin.ink).frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.vertical, 3).background(skin.well)
+      .overlay(alignment: .bottom) {
+        Rectangle().fill(skin.rule).frame(height: skin.name == "Graphite" ? 1.5 : 0.5)
+      }
   }
 }
 
