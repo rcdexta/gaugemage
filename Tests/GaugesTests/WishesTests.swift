@@ -14,6 +14,16 @@ final class WishesTests: XCTestCase {
       Wishes.suggestions(view: "CPU", process: "Xcode", query: "", names: ["Xcode"]).first?.recipe
         .processes, ["Xcode"])
   }
+  func testWidgetPaneSurvivesReloadAndLegacyWidgetsOpenInOverview() throws {
+    let legacy = Data(#"{"version":1,"title":"Download","sensor":"download"}"#.utf8)
+    var recipe = try JSONDecoder().decode(Recipe.self, from: legacy)
+    XCTAssertEqual(recipe.owningPane, "Overview")
+    for pane in ["Overview"] + Model.builtInSignals {
+      recipe.pane = pane
+      let restored = try JSONDecoder().decode(Recipe.self, from: Data(recipe.json.utf8))
+      XCTAssertEqual(restored.owningPane, pane)
+    }
+  }
   func testFileMeasurementAndTruncatedTail() throws {
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: temp) }

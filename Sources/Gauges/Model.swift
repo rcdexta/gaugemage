@@ -9,7 +9,7 @@ struct SavedGauge: Identifiable {
 enum CustomWish: Equatable {
   case idle
   case asking(String)
-  case ready(Recipe)
+  case ready(Recipe, pane: String)
   case failed(String)
 }
 
@@ -18,14 +18,14 @@ final class Model: ObservableObject {
 
   @MainActor func requestWidget(_ request: String) {
     if case .asking = customWish { return }
-    let client = provider
+    let client = provider, pane = view
     customWish = .asking(client)
     Task {
       do {
         let recipe = try await Task.detached(priority: .utility) {
           try Wishes.providerRecipe(request, provider: client)
         }.value
-        customWish = .ready(recipe)
+        customWish = .ready(recipe, pane: pane)
       } catch { customWish = .failed(error.localizedDescription) }
     }
   }
@@ -224,7 +224,9 @@ final class Model: ObservableObject {
     }
     if !invalid.isEmpty { issue = "Invalid gauge files: " + invalid.joined(separator: ", ") }
   }
-  func save(_ recipe: Recipe, id: String?) throws -> String {
+  func save(_ requested: Recipe, in pane: String, id: String? = nil) throws -> String {
+    var recipe = requested
+    recipe.pane = pane
     try recipe.validate()
     try recipe.validateFile()
     let key = id ?? UUID().uuidString
@@ -236,7 +238,6 @@ final class Model: ObservableObject {
   func remove(_ id: String) throws {
     try FileManager.default.removeItem(at: Paths.recipes.appendingPathComponent(id + ".json"))
     pins.removeAll { $0 == id }
-    if view == id { view = "Overview" }
     try reloadRecipes()
   }
   var finding: (String, String) {

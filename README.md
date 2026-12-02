@@ -29,7 +29,7 @@ The scan stays on one volume, skips unreadable entries, follows no symbolic link
 
 ## Make a gauge
 
-Click **Ideas** or the wish field to browse suggestions for the current view. In Network, type `net upl`. Use the arrow keys to choose, Tab to complete the wording, and Return to preview the gauge. Click **Keep gauge** to save it. Open Settings from the gear to pin it. The four theme tiles preview the instrument in your selected appearance.
+Click **Ideas** or the wish field to browse suggestions for the current view. In Network, type `net upl`. Use the arrow keys to choose, Tab to complete the wording, and Return to add the widget to this pane. File and custom wishes show an inline preview first. Use **Remove widget** beneath a saved chart to delete it. Older gauges appear in Overview. Open Settings from the gear to pin it. The four theme tiles preview the instrument in your selected appearance.
 
 For a custom request, select a signed-in Codex or Claude Code CLI in Settings. Press Return when there is no local match, or choose **Ask Codex** or **Ask Claude Code** beneath the suggestions to send your own wording. The official local client receives the submitted text and the supported recipe schema. Suggestions, sampling, chart rendering, and saved gauges run locally.
 

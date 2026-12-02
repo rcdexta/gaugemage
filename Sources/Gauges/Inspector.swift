@@ -88,6 +88,7 @@ struct Inspector: View {
   @Environment(\.colorScheme) private var scheme
   private var skin: InstrumentTheme { InstrumentTheme(model.palette, dark: scheme == .dark) }
   @ObservedObject var model: Model
+  var initialWidget: String? = nil
   let settings: () -> Void, quit: () -> Void
   let detach: (Instrument, NSPoint?) -> Void
   @State private var showingMinute = false
@@ -108,13 +109,13 @@ struct Inspector: View {
     return nil
   }
   private func clearPreviewedWish() {
-    if case .ready(let recipe) = model.customWish, previewedWish == recipe {
+    if case .ready(let recipe, _) = model.customWish, previewedWish == recipe {
       model.customWish = .idle
     }
     previewedWish = nil
   }
   @State private var filePreview: [String: Double] = [:]
-  private var current: SavedGauge? { model.recipes.first { $0.id == model.view } }
+  @State private var scrollTarget: String?
   private var choices: [Suggestion] {
     Array(candidates.lazy.filter { $0.matches(wish) }.prefix(5))
   }
@@ -153,85 +154,17 @@ struct Inspector: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 4) {
-        Picker("Signal", selection: Binding(
-          get: { draft == nil ? model.view : "Preview" },
-          set: { if $0 != "Preview" { navigate($0) } })
-        ) {
-          ForEach(["Overview"] + Model.builtInSignals, id: \.self) { Text($0).tag($0) }
-          if draft != nil { Text("Preview").tag("Preview") }
-          else if let current { Text("Gauge").tag(current.id) }
-        }.labelsHidden().pickerStyle(.segmented)
-        if !model.recipes.isEmpty {
-          Menu("Gauges") {
-            ForEach(model.recipes) { g in Button(g.recipe.title) { navigate(g.id) } }
-          }.fixedSize()
-        }
-      }
-      ScrollView {
-        VStack(alignment: .leading, spacing: 8) {
-          if let r = model.selected {
-            if let recipe = draft ?? current?.recipe {
-              chart(recipe, r)
-              if recipe.sensor == .fileValue {
-                info(
-                  "File",
-                  recipe.file.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Choose a file")
-                if draft != nil, !filePreview.isEmpty {
-                  Picker(
-                    "Numeric field",
-                    selection: Binding(get: { draft?.field ?? "" }, set: { draft?.field = $0 })
-                  ) { ForEach(filePreview.keys.sorted(), id: \.self) { Text($0) } }
-                  info("File preview", recipe.display(filePreview[recipe.field ?? ""]))
-                }
-              }
-              if recipe.sensor == .processCPU {
-                info("Processes", recipe.processes.joined(separator: ", "))
-              }
-              info("Source", recipe.sensor.rawValue + " · recorded local samples")
-              if editing {
-                TextEditor(text: $source).font(.system(size: 11, design: .monospaced)).frame(
-                  height: 110)
-                Button("Apply recipe") {
-                  do {
-                    let v = try JSONDecoder().decode(Recipe.self, from: Data(source.utf8))
-                    try v.validate()
-                    draft = v
-                    editing = false
-                    problem = ""
-                  } catch { problem = error.localizedDescription }
-                }
-              }
-              HStack {
-                Button("Edit recipe") {
-                  editID = draft == nil ? current?.id : editID
-                  draft = recipe
-                  source = recipe.json
-                  editing.toggle()
-                }
-                if draft != nil {
-                  Button("Discard") {
-                    clearPreviewedWish()
-                    draft = nil
-                    editing = false
-                    problem = ""
-                  }
-                  Spacer()
-                  Button("Keep gauge") {
-                    do {
-                      let key = try model.save(recipe, id: editID)
-                      clearPreviewedWish()
-                      navigate(key)
-                    } catch { problem = error.localizedDescription }
-                  }.buttonStyle(.borderedProminent)
-                } else if let id = current?.id {
-                  Spacer()
-                  Button("Remove gauge") {
-                    do { try model.remove(id) } catch { problem = error.localizedDescription }
-                  }
-                }
-              }
-            } else {
+      Picker("Signal", selection: Binding(get: { model.view }, set: navigate)) {
+        ForEach(["Overview"] + Model.builtInSignals, id: \.self) { Text($0).tag($0) }
+      }.labelsHidden().pickerStyle(.segmented)
+      ScrollViewReader { scroll in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 8) {
+            if let draft {
+              widgetEditor(draft).id("draft")
+              Divider()
+            }
+            if let r = model.selected {
               if model.view == "Overview" {
                 systemRows(r)
                 Divider()
@@ -242,17 +175,53 @@ struct Inspector: View {
               case "Disk Space": diskSpace(r)
               default: cpu(r)
               }
+            } else {
+              ProgressView("Waiting for the recorder…").frame(maxWidth: .infinity).padding()
             }
-          } else {
-            ProgressView("Waiting for the recorder…").frame(maxWidth: .infinity).padding()
+            ForEach(model.recipes.filter { $0.recipe.owningPane == model.view }) { widget in
+              VStack(alignment: .leading, spacing: 4) {
+                Divider()
+                if let r = model.selected { chart(widget.recipe, r) }
+                else { Text(widget.recipe.title).bold() }
+                HStack {
+                  Button("Edit recipe") {
+                    editID = widget.id
+                    draft = widget.recipe
+                    source = widget.recipe.json
+                    filePreview = [:]
+                    editing = true
+                    scrollTarget = "draft"
+                  }.disabled(draft != nil || generating)
+                  Spacer()
+                  Button("Remove widget", role: .destructive) {
+                    do {
+                      try model.remove(widget.id)
+                      if editID == widget.id { discardDraft() }
+                    } catch { problem = error.localizedDescription }
+                  }.accessibilityLabel("Remove " + widget.recipe.title + " widget")
+                }
+              }.id(widget.id)
+            }
+          }.frame(maxWidth: .infinity, alignment: .leading)
+        }.scrollIndicators(.never, axes: .vertical)
+          .onAppear {
+            if let initialWidget,
+              model.recipes.contains(where: { $0.id == initialWidget && $0.recipe.owningPane == model.view })
+            { scroll.scrollTo(initialWidget, anchor: .top) }
           }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-      }.scrollIndicators(.never, axes: .vertical)
+          .onChange(of: scrollTarget) { _, target in
+            guard let target else { return }
+            scroll.scrollTo(target, anchor: .top)
+            scrollTarget = nil
+          }
+          .id(model.view)
+      }
       if !problem.isEmpty || model.issue != nil {
         Text(problem.isEmpty ? model.issue ?? "" : problem).font(.caption).foregroundStyle(.orange)
           .textSelection(.enabled)
       }
-      if case .ready(let recipe) = model.customWish, draft == nil || previewedWish != recipe {
+      if case .ready(let recipe, let pane) = model.customWish, pane == model.view,
+        draft == nil || previewedWish != recipe {
         HStack {
           Button("Preview " + recipe.title) { preview(recipe, custom: true) }
           Spacer()
@@ -271,11 +240,11 @@ struct Inspector: View {
           HStack {
             Text("Widget ideas")
             Spacer()
-            Text("↑↓ choose   ⇥ complete   ↩ preview")
+            Text("↑↓ choose   ⇥ complete   ↩ add")
           }.font(.caption).foregroundStyle(.secondary)
           ForEach(Array(choices.enumerated()), id: \.element.id) { i, item in
             Button {
-              preview(item.recipe)
+              addIdea(item.recipe)
             } label: {
               HStack {
                 Image(systemName: "waveform.path.ecg").foregroundStyle(.secondary)
@@ -345,7 +314,7 @@ struct Inspector: View {
     }.font(.system(size: 12)).controlSize(.small)
       .padding(12).frame(width: 545, height: 610)
       .onChange(of: model.customWish) { _, result in
-        if case .ready(let recipe) = result, draft == nil, recipe.sensor != .fileValue {
+        if case .ready(let recipe, let pane) = result, pane == model.view, draft == nil, recipe.sensor != .fileValue {
           preview(recipe, custom: true)
         }
       }
@@ -360,6 +329,53 @@ struct Inspector: View {
         editing = false
         problem = ""
       }
+  }
+  private func discardDraft() {
+    clearPreviewedWish()
+    draft = nil
+    editID = nil
+    editing = false
+    problem = ""
+  }
+  private func addIdea(_ recipe: Recipe) {
+    if recipe.sensor == .fileValue { preview(recipe); return }
+    do {
+      scrollTarget = try model.save(recipe, in: model.view)
+      suggesting = false
+      wish = ""
+      problem = ""
+    } catch { problem = error.localizedDescription }
+  }
+  @ViewBuilder private func widgetEditor(_ recipe: Recipe) -> some View {
+    if let reading = model.selected { chart(recipe, reading) }
+    else { Text(recipe.title).bold() }
+    if recipe.sensor == .fileValue {
+      info("File", recipe.file.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Choose a file")
+      if !editing, !filePreview.isEmpty {
+        Picker("Numeric field", selection: Binding(get: { draft?.field ?? "" }, set: { draft?.field = $0 })) {
+          ForEach(filePreview.keys.sorted(), id: \.self) { Text($0) }
+        }
+        info("File preview", recipe.display(filePreview[recipe.field ?? ""]))
+      }
+    }
+    if recipe.sensor == .processCPU { info("Processes", recipe.processes.joined(separator: ", ")) }
+    if editing {
+      TextEditor(text: $source).font(.system(size: 11, design: .monospaced)).frame(height: 110)
+    }
+    HStack {
+      if !editing {
+        Button("Edit recipe") { source = recipe.json; editing = true }
+      }
+      Button("Discard", action: discardDraft)
+      Spacer()
+      Button(editID == nil ? "Add to " + model.view : "Save changes") {
+        do {
+          let result = editing ? try JSONDecoder().decode(Recipe.self, from: Data(source.utf8)) : recipe
+          scrollTarget = try model.save(result, in: model.view, id: editID)
+          discardDraft()
+        } catch { problem = error.localizedDescription }
+      }.buttonStyle(.borderedProminent)
+    }
   }
   private func navigate(_ key: String) {
     model.view = key
@@ -377,6 +393,11 @@ struct Inspector: View {
     suggesting = true
   }
   private func preview(_ requested: Recipe, custom: Bool = false) {
+    guard draft == nil, !generating else {
+      problem = "Save or discard the current preview before opening another."
+      return
+    }
+    let pane = model.view
     var recipe = requested
     if recipe.sensor == .fileValue {
       let panel = NSOpenPanel()
@@ -389,10 +410,12 @@ struct Inspector: View {
       suggesting = false
       generating = true
       Task {
+        defer { generating = false }
         do {
           let numbers = try await Task.detached(priority: .utility) {
             try JSONReading.fields(JSONReading.lastObject(path))
           }.value
+          guard pane == model.view else { return }
           guard let first = numbers.keys.sorted().first else {
             throw Failure("This file has no numeric fields.")
           }
@@ -401,18 +424,19 @@ struct Inspector: View {
           filePreview = numbers
           previewedWish = custom ? requested : nil
           draft = recipe
+          scrollTarget = "draft"
           editID = nil
           wish = ""
           editing = false
           problem = ""
         } catch { problem = error.localizedDescription }
-        generating = false
       }
       return
     }
     previewedWish = custom ? requested : nil
     filePreview = [:]
     draft = recipe
+    scrollTarget = "draft"
     editID = nil
     wish = ""
     suggesting = false
@@ -422,7 +446,7 @@ struct Inspector: View {
   private func submit(exact: Bool = false) {
     guard !generating else { return }
     if !exact && suggesting && choices.indices.contains(highlighted) {
-      preview(choices[highlighted].recipe)
+      addIdea(choices[highlighted].recipe)
       return
     }
     let request = wish.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -433,7 +457,7 @@ struct Inspector: View {
     if let local = candidates.first(where: {
       $0.text.caseInsensitiveCompare(request) == .orderedSame
     }) {
-      preview(local.recipe)
+      addIdea(local.recipe)
       return
     }
     suggesting = false

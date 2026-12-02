@@ -268,11 +268,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     if popover.isShown { popover.performClose(nil) }
     anchor = key
     sender.highlight(true)
-    model.view = key
+    let widget = model.recipes.first { $0.id == key }
+    model.view = widget?.recipe.owningPane ?? key
     model.selection = nil
     let vc = NSHostingController(
       rootView: Inspector(
-        model: model, settings: { [weak self] in self?.openSettings() },
+        model: model, initialWidget: widget?.id, settings: { [weak self] in self?.openSettings() },
         quit: { NSApp.terminate(nil) },
         detach: { [weak self] gauge, point in
           self?.instruments.show(gauge, at: point)

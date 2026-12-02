@@ -15,6 +15,8 @@ struct Recipe: Codable, Equatable {
   var file: String?
   var field: String?
   var unit: String?
+  var pane: String?
+  var owningPane: String { pane.flatMap { Model.builtInSignals.contains($0) ? $0 : nil } ?? "Overview" }
   var sourceKey: String { (file ?? "") + "\u{1f}" + (field ?? "") }
   func validate() throws {
     guard version == 1, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -68,6 +70,7 @@ extension Recipe {
     file = try c.decodeIfPresent(String.self, forKey: .file)
     field = try c.decodeIfPresent(String.self, forKey: .field)
     unit = try c.decodeIfPresent(String.self, forKey: .unit)
+    pane = try c.decodeIfPresent(String.self, forKey: .pane)
   }
 }
 struct Failure: LocalizedError {
