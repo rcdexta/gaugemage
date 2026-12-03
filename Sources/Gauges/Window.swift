@@ -85,7 +85,11 @@ struct MainWindow: View {
 
   /// The info bar shows urgent findings. The subtitle then summarizes the pane instead of repeating it.
   private var bannerShown: Bool {
-    model.stale || model.latest?.runs?.contains { $0.state == "waiting" } == true
+    model.stale || waitingNow
+  }
+  private var waitingNow: Bool {
+    guard let r = model.latest else { return false }
+    return r.runs?.contains { $0.waitsNow(at: r.date) } == true
   }
 
   private var summary: String {
@@ -169,7 +173,7 @@ struct MainWindow: View {
   /// Conditions that need the user now get a bar above the tracks, like an info bar in Mail.
   @ViewBuilder private var banner: some View {
     let finding = model.finding
-    let waiting = model.latest?.runs?.contains { $0.state == "waiting" } == true
+    let waiting = waitingNow
     if model.stale || waiting {
       HStack(spacing: 8) {
         Image(systemName: model.stale ? "clock.badge.exclamationmark" : "hand.raised.fill")
@@ -187,6 +191,17 @@ struct MainWindow: View {
   }
 
   // MARK: Tracks
+
+  /// "4 efficiency · 12 performance": the cores per kind, with numbered clusters added up.
+  private func coreSplit(_ cores: Int) -> String {
+    var order = [String](), counts = [String: Int]()
+    for bank in ChipHardware.current.groups(for: cores) {
+      let kind = bank.title.split(separator: " ").first.map(String.init) ?? bank.title
+      if counts[kind] == nil { order.append(kind) }
+      counts[kind, default: 0] += bank.ids.count
+    }
+    return order.map { "\(counts[$0]!) " + $0.lowercased() }.joined(separator: " · ")
+  }
 
   private func series(
     _ id: String, _ title: String, _ r: Reading, _ key: (Reading) -> Double?,
@@ -249,16 +264,32 @@ struct MainWindow: View {
       list.append(
         Track(
           id: "cores", title: "CPU cores", value: "\(cores) cores",
-          detail: ChipHardware.current.groups(for: cores).map { "\($0.title) \($0.ids.count)" }
-            .joined(separator: " · "),
+          detail: coreSplit(cores), keys: LegendItem.heat(skin.trace),
           kind: .heat(
             (0..<cores).map { c in frames.map { $0.cores.indices.contains(c) ? $0.cores[c] : nil }
-            }, color: skin.trace),
+            }, color: skin.trace, groups: HeatGroup.banks(cores)),
           height: CGFloat(max(40, cores * 4 + 6))))
+      // The glance panel's Clusters graph, one track per cluster.
+      let clusters = CoreBank.clusters(ChipHardware.current.groups(for: cores))
+      let busiest = clusters.max { ($0.load(r) ?? 0) < ($1.load(r) ?? 0) }?.title
+      for bank in clusters {
+        let clock = bank.clock(r)
+        list.append(
+          series(
+            "cluster-" + bank.title, bank.title, r, { bank.load($0) }, ceiling: 100,
+            format: { $0.map { String(format: "%.0f%%", $0) } ?? "—" },
+            detail: "\(bank.ids.count) cores" + (clock == "—" ? "" : " · " + clock)
+              + (bank.title == busiest && clusters.count > 1 ? " · busiest" : "")))
+      }
+      // The glance panel's User & System graph: system stacked under user.
       list.append(
-        series(
-          "cpu", "Total CPU", r, { $0.cpu }, ceiling: 100, format: pct,
-          detail: "User " + pct(r.user) + " · System " + pct(r.system)))
+        Track(
+          id: "cpu", title: "Total CPU", value: pct(r.cpu),
+          keys: [
+            LegendItem("User " + pct(r.user), skin.trace),
+            LegendItem("System " + pct(r.system), skin.trace.opacity(0.5)),
+          ],
+          kind: .stacked(Layers.cpu(frames, skin), ceiling: 100)))
       list.append(
         series("gpu", "GPU", r, { $0.gpu }, ceiling: 100, color: skin.secondary, format: pct))
       list.append(
@@ -268,18 +299,25 @@ struct MainWindow: View {
       list.append(
         Track(
           id: "thermal", title: "Thermal state",
-          value: ["Nominal", "Fair", "Serious", "Critical"][min(3, max(0, r.thermal))],
+          value: thermalName(r.thermal),
           kind: .band(frames.map { $0.thermal >= 3 ? 2 : $0.thermal == 2 ? 1 : 0 }), height: 22))
     case "Memory":
       let physical = Double(ProcessInfo.processInfo.physicalMemory)
-      list.append(
-        series(
-          "memory", "Memory used", r, { $0.memory }, ceiling: physical, format: bytes,
-          detail: "of " + bytes(physical), height: 44))
+      // Used memory as its layers. The top edge is the glance panel's Used graph.
       list.append(
         Track(
-          id: "pressure", title: "Memory pressure", value: pressureName(r.pressure),
-          kind: .band(frames.map { $0.pressure >= 4 ? 2 : $0.pressure == 2 ? 1 : 0 }), height: 22))
+          id: "memory", title: "Memory used", value: bytes(r.memory),
+          detail: "of " + bytes(physical), keys: Layers.memoryKeys(skin),
+          kind: .stacked(Layers.memory(frames, skin), ceiling: physical), height: 60))
+      list.append(
+        Track(
+          id: "pressure", title: "Memory pressure",
+          value: r.pressurePercent.map { String(format: "%.0f%%", $0) } ?? "—",
+          detail: pressureName(r.pressure),
+          kind: .levels(
+            frames.map(\.pressurePercent),
+            levels: frames.map { $0.pressure >= 4 ? 2 : $0.pressure == 2 ? 1 : 0 }, ceiling: 100,
+            color: skin.trace)))
       list.append(series("swap", "Swap used", r, { $0.swap }, format: bytes))
       list.append(
         series(
@@ -291,6 +329,7 @@ struct MainWindow: View {
         Track(
           id: "throughput", title: "Throughput", value: "↓ " + rate(r.rx),
           detail: "↑ " + rate(r.tx),
+          keys: [LegendItem("Download", skin.trace), LegendItem("Upload", skin.secondary)],
           kind: .mirrored(
             down: frames.map(\.rx), up: frames.map(\.tx), downColor: skin.trace,
             upColor: skin.secondary),
@@ -311,6 +350,16 @@ struct MainWindow: View {
         series(
           "free", "Free space", r, { $0.diskFree }, ceiling: r.diskCapacity, format: bytes,
           height: 40))
+      // The glance panel's Activity graph: reads above the line, writes below.
+      list.append(
+        Track(
+          id: "activity", title: "Activity", value: "Read " + rate(r.diskRead),
+          detail: "Write " + rate(r.diskWrite),
+          keys: [LegendItem("Reads", skin.trace), LegendItem("Writes", skin.secondary)],
+          kind: .mirrored(
+            down: frames.map(\.diskRead), up: frames.map(\.diskWrite), downColor: skin.trace,
+            upColor: skin.secondary),
+          height: 60))
       list.append(series("reads", "Disk reads", r, { $0.diskRead }, format: rate))
       list.append(
         series("writes", "Disk writes", r, { $0.diskWrite }, color: skin.secondary, format: rate))
@@ -325,7 +374,9 @@ struct MainWindow: View {
     switch model.view {
     case "Runs": RunTable(rows: model.runRoster.filter(matches), accent: skin.trace)
     case "Network":
-      TrafficTable(rows: (r.traffic?.rows ?? []).filter { matches($0.name) }, runs: r.runs ?? [])
+      TrafficTable(
+        rows: (r.traffic?.rows ?? []).filter { matches($0.name) }, runs: r.runs ?? [],
+        accent: skin.trace)
     case "Disk Space": FolderTable(usage: model.folderUsage, query: query)
     default:
       ProcessTable(
@@ -364,17 +415,18 @@ struct MainWindow: View {
       }
     case "CPU":
       HStack(alignment: .top, spacing: 22) {
-        Stat("User", pct(r.user))
-        Stat("System", pct(r.system))
-        Stat("Idle", pct(max(0, 100 - r.cpu)))
-        Stat("GPU", pct(r.gpu))
-        ForEach(
-          ChipHardware.current.groups(for: r.cores.count).filter { $0.channel != nil }, id: \.title
-        ) { bank in
-          Stat(bank.title, bank.clock(r)).help(CoreBank.clockHelp)
-        }
+        // User, System and GPU have their own tracks above, so the bar keeps what they don't show.
+        // The glance panel's Everything else row: load the process table does not explain.
+        Stat("Unlisted", pct(max(0, r.cpu - r.processes.reduce(0) { $0 + $1.cpu })))
+          .help("CPU of processes not in the table, including ones that started and ended between samples")
+        // The glance panel's Cores graph. It follows the cursor like the table.
+        // Cluster clocks sit on the cluster tracks above, so they are not repeated here.
+        CoreBars(
+          reading: r, banks: CoreBank.clusters(ChipHardware.current.groups(for: r.cores.count)),
+          skin: skin
+        ).frame(width: 220, height: 46)
         Spacer()
-        Button("What Happened Just Now?") { showingMinute = true }.controlSize(.small)
+        Button("What Happened Just Now?") { showingMinute = true }.controlSize(.small).fixedSize()
           .popover(isPresented: $showingMinute, arrowEdge: .top) {
             RecentMinute(
               frames: model.history, end: model.selection ?? model.chipEnd ?? r.date,
@@ -390,7 +442,11 @@ struct MainWindow: View {
         Stat("Wired", bytes(r.wired))
         Stat("Compressed", bytes(r.compressed))
         Stat("Swap", bytes(r.swap))
-        Stat("Pressure", pressureName(r.pressure))
+        Stat(
+          "Pressure",
+          pressureName(r.pressure)
+            + (r.pressurePercent.map { String(format: " · %.0f%%", $0) } ?? "")
+        )
           .foregroundStyle(
             r.pressure >= 4
               ? InstrumentTheme.critical : r.pressure == 2 ? InstrumentTheme.warning : .primary)
@@ -402,6 +458,15 @@ struct MainWindow: View {
         Stat("Received", bytes(r.received))
         Stat("Sent", bytes(r.sent))
         Stat("Per-process sample", r.traffic.map { timeFormat.string(from: $0.date) } ?? "—")
+        // The glance panel's Everything else row: traffic the table does not explain.
+        Stat(
+          "Unlisted ↓",
+          rate(
+            max(
+              0,
+              ((r.traffic.flatMap { t in model.history.last { $0.date <= t.date } } ?? r).rx ?? 0)
+                - (r.traffic?.rows.reduce(0) { $0 + $1.down } ?? 0)))
+        ).help("Download of processes not in the table and of the system")
         Spacer()
         if model.selection == nil {
           LatencyView(device: r.defaultDevice, stale: model.stale).frame(maxWidth: 260)
@@ -413,7 +478,13 @@ struct MainWindow: View {
           VStack(alignment: .leading, spacing: 4) {
             Text(bytes(capacity - free) + " of " + bytes(capacity) + " used").font(.caption)
               .monospacedDigit()
-            ProgressView(value: min(1, max(0, (capacity - free) / capacity))).frame(width: 160)
+            // The glance panel's Folders graph: the table's folders as parts of the used space.
+            StackBar(
+              parts: StackBar.disk(
+                capacity: capacity, free: free,
+                folders: model.folderUsage.displayed?.largest ?? [], color: skin.trace),
+              height: 8, key: false
+            ).frame(width: 200)
           }
         }
         Stat("Reads", rate(r.diskRead))
@@ -484,6 +555,10 @@ struct MainWindow: View {
 
 func pressureName(_ level: Int) -> String {
   level >= 4 ? "Critical" : level == 2 ? "Warning" : "Normal"
+}
+
+func thermalName(_ level: Int) -> String {
+  ["Nominal", "Fair", "Serious", "Critical"][min(3, max(0, level))]
 }
 
 /// A label over a value, as in Activity Monitor's summary bar.
@@ -616,9 +691,11 @@ private struct ProcessTable: View {
 }
 
 private struct TrafficTable: View {
-  let rows: [TrafficRow], runs: [RunReading]
+  let rows: [TrafficRow], runs: [RunReading], accent: Color
   @State private var order = [KeyPathComparator(\TrafficRow.down, order: .reverse)]
   var body: some View {
+    // Bars on one scale for both columns, as in the glance panel's Processes graph.
+    let peak = max(1, rows.map { max($0.down, $0.up) }.max() ?? 1)
     if rows.isEmpty {
       ContentUnavailableView(
         "No measured traffic", systemImage: "network",
@@ -635,9 +712,13 @@ private struct TrafficTable: View {
         }.width(min: 44, ideal: 54)
         TableColumn("Download", value: \.down) { row in
           Text(rate(row.down)).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
+            .background(alignment: .leading) { DataBar(fraction: row.down / peak, color: accent) }
         }.width(min: 80, ideal: 96)
         TableColumn("Upload", value: \.up) { row in
           Text(rate(row.up)).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
+            .background(alignment: .leading) {
+              DataBar(fraction: row.up / peak, color: Color(nsColor: .systemGray))
+            }
         }.width(min: 80, ideal: 96)
         TableColumn("Run") { row in
           Text(runs.first { $0.pid == row.run }.map { $0.agent + " · " + $0.project } ?? "")
@@ -645,6 +726,17 @@ private struct TrafficTable: View {
         }.width(min: 90, ideal: 160)
       }.denseTable()
     }
+  }
+}
+
+/// A quiet bar behind a table value, as long as its share of the column's peak.
+private struct DataBar: View {
+  let fraction: Double, color: Color
+  var body: some View {
+    GeometryReader { geo in
+      RoundedRectangle(cornerRadius: 2).fill(color.opacity(0.22))
+        .frame(width: geo.size.width * CGFloat(min(1, max(0, fraction))))
+    }.accessibilityHidden(true)
   }
 }
 

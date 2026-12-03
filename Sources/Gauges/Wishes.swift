@@ -143,15 +143,21 @@ enum Wishes {
       return seen.insert(item.id).inserted && item.matches(query)
     }
   }
+  static let providerFolders =
+    [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+    + (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":")
+  /// The provider's command-line tool, if it is installed in a usual place.
+  static func providerExecutable(_ provider: String) -> String? {
+    let tool = provider == "Claude Code" ? "claude" : "codex"
+    return providerFolders.map { $0 + "/" + tool }.first {
+      FileManager.default.isExecutableFile(atPath: $0)
+    }
+  }
   static func providerRecipe(_ wish: String, provider: String) throws -> Recipe {
     let fm = FileManager.default
+    let candidates = providerFolders
     let tool = provider == "Claude Code" ? "claude" : "codex"
-    let candidates =
-      [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-      + (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":")
-    guard
-      let exe = candidates.map({ $0 + "/" + tool }).first(where: { fm.isExecutableFile(atPath: $0) }
-      )
+    guard let exe = providerExecutable(provider)
     else { throw Failure("Install and sign into " + provider + " to draft a custom wish.") }
     let dir = fm.temporaryDirectory.appendingPathComponent("GaugeMage-" + UUID().uuidString)
     try fm.createDirectory(

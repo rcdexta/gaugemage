@@ -103,10 +103,17 @@ struct AccentPicker: View {
               }
             }
             .overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
+            // A ring marks the choice, so it reads on the rainbow swatch too.
+            .padding(3)
+            .overlay {
+              if accent == name { Circle().strokeBorder(Color.primary.opacity(0.55), lineWidth: 1.5) }
+            }
         }
         .buttonStyle(.plain).help(name == "System" ? "Use the macOS accent color" : name)
         .accessibilityLabel(name + " accent").accessibilityAddTraits(accent == name ? .isSelected : [])
       }
+      Text(accent == "System" ? "System accent" : accent).foregroundStyle(.secondary)
+        .frame(minWidth: 96, alignment: .leading)
     }
   }
 }

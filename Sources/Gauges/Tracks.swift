@@ -6,16 +6,31 @@ struct Track: Identifiable {
     /// A line with a filled area, on a 0...ceiling scale.
     case series([Double?], ceiling: Double, color: Color)
     /// Download above the center line and upload below it.
-    case mirrored(down: [Double?], up: [Double?], downColor: Color, upColor: Color)
-    /// One thin lane per core, darker as load rises.
-    case heat([[Double?]], color: Color)
+    /// Independent gives each half its own scale. Use it only where each half's scale is labelled.
+    case mirrored(
+      down: [Double?], up: [Double?], downColor: Color, upColor: Color, independent: Bool = false)
+    /// One thin lane per core, darker as load rises. Groups set each bank apart under a label.
+    case heat([[Double?]], color: Color, groups: [HeatGroup] = [])
     /// States drawn as colored spans: 0 none, 1 warning, 2 critical.
     case band([Int?])
     /// Run CPU, with spans where the run waited for approval.
     case run([Double?], waiting: [Bool], ceiling: Double, color: Color)
+    /// Series stacked from the base up, first layer at the bottom.
+    case stacked([Layer], ceiling: Double)
+    /// Columns colored by level: 0 the data color, 1 warning, 2 critical.
+    case levels([Double?], levels: [Int?], ceiling: Double, color: Color)
+  }
+  struct Layer {
+    let values: [Double?], color: Color
+    init(_ values: [Double?], _ color: Color) {
+      self.values = values
+      self.color = color
+    }
   }
   let id: String, title: String, value: String
   var detail: String? = nil
+  /// Color keys for a track with more than one series. They show under the detail.
+  var keys: [LegendItem] = []
   let kind: Kind
   var height: CGFloat = 34
 }
@@ -27,7 +42,10 @@ struct Timeline {
     self.frames = frames
     let last = max(end ?? .distantPast, frames.last?.date ?? Date())
     self.end = last
-    start = last.addingTimeInterval(-900)
+    // Fit the history the app has, up to 15 minutes, so a short history fills the track.
+    start = min(
+      last.addingTimeInterval(-60),
+      max(last.addingTimeInterval(-900), frames.first?.date ?? last))
   }
   func x(_ date: Date, _ width: CGFloat) -> CGFloat {
     width * CGFloat(date.timeIntervalSince(start) / end.timeIntervalSince(start))
@@ -76,23 +94,34 @@ private struct Ruler: View {
     GeometryReader { geo in
       Canvas { ctx, size in
         let minute = 60.0
+        let every = timeline.end.timeIntervalSince(timeline.start) <= 300 ? 1 : 5
         var t = (timeline.start.timeIntervalSince1970 / minute).rounded(.up) * minute
         while t <= timeline.end.timeIntervalSince1970 {
           let date = Date(timeIntervalSince1970: t)
           let x = timeline.x(date, size.width).rounded() + 0.5
-          let major = Int(t / minute) % 5 == 0
+          let major = Int(t / minute) % every == 0
           var tick = Path()
           tick.move(to: CGPoint(x: x, y: size.height - (major ? 7 : 4)))
           tick.addLine(to: CGPoint(x: x, y: size.height))
           ctx.stroke(tick, with: .color(.secondary.opacity(0.7)), lineWidth: 1)
-          // A label that would run past the right edge is left out instead of clipped.
-          if major && x + 34 < size.width {
+          // Clock labels stay clear of the span label at the left and "now" at the right.
+          if major && x > 56 && x + 64 < size.width {
             ctx.draw(
               Text(String(timeFormat.string(from: date).prefix(5))).font(.system(size: 10))
                 .monospacedDigit().foregroundStyle(.secondary),
               at: CGPoint(x: x + 3, y: size.height / 2 - 1), anchor: .leading)
           }
           t += minute
+        }
+        // The span and "now" at the ends, so a burst and a sustained climb read apart.
+        let seconds = Int(timeline.end.timeIntervalSince(timeline.start))
+        for (label, x, anchor) in [
+          (seconds < 120 ? "−\(seconds) s" : "−\(seconds / 60) min", 4.0, UnitPoint.leading),
+          ("now", size.width - 4, UnitPoint.trailing),
+        ] {
+          ctx.draw(
+            Text(label).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary),
+            at: CGPoint(x: x, y: size.height / 2 - 1), anchor: anchor)
         }
         if let cursor {
           Cursor.draw(ctx, x: timeline.x(cursor, size.width), height: size.height, handle: true)
@@ -138,6 +167,16 @@ private struct TrackRow: View {
         if let detail = track.detail {
           Text(detail).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
         }
+        if !track.keys.isEmpty {
+          // One line when the keys fit, otherwise two.
+          ViewThatFits(in: .horizontal) {
+            keys(track.keys)
+            VStack(alignment: .leading, spacing: 1) {
+              keys(Array(track.keys.prefix(2)))
+              keys(Array(track.keys.dropFirst(2)))
+            }
+          }.font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+        }
       }.padding(.horizontal, 10).frame(width: TrackArea.header, alignment: .leading)
       Divider()
       GeometryReader { geo in
@@ -151,6 +190,11 @@ private struct TrackRow: View {
     }.frame(height: track.height)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(track.title + ", " + track.value)
+  }
+
+  private func keys(_ items: [LegendItem]) -> some View {
+    HStack(spacing: 6) { ForEach(items.indices, id: \.self) { LegendKey(item: items[$0]) } }
+      .fixedSize()
   }
 }
 
@@ -174,7 +218,10 @@ struct TrackCanvas: View {
     func width(_ i: Int) -> CGFloat {
       i + 1 < frames.count && !timeline.breaks(i + 1) ? max(1, x(i + 1) - x(i)) : 2
     }
-    func area(_ values: [Double?], ceiling: Double, color: Color, base: CGFloat, up: Bool) {
+    func area(
+      _ values: [Double?], ceiling: Double, color: Color, base: CGFloat, up: Bool,
+      replace: Bool = false
+    ) {
       var line = Path()
       var fill = Path()
       var open = false
@@ -203,30 +250,61 @@ struct TrackCanvas: View {
         lastX = px
       }
       if open { fill.addLine(to: CGPoint(x: lastX, y: base)) }
-      ctx.fill(fill, with: .color(color.opacity(0.28)))
+      // A replacing fill covers the series drawn under it, so stacked fills never mix.
+      var fillContext = ctx
+      if replace { fillContext.blendMode = .copy }
+      fillContext.fill(fill, with: .color(color.opacity(0.28)))
       ctx.stroke(line, with: .color(color), lineWidth: 1)
     }
     switch kind {
     case .series(let values, let ceiling, let color):
       area(values, ceiling: ceiling, color: color, base: size.height - pad, up: true)
-    case .mirrored(let down, let up, let dc, let uc):
-      let ceiling = max(1, (down + up).compactMap { $0 }.max() ?? 1)
+    case .mirrored(let down, let up, let dc, let uc, let independent):
+      let shared = max(1, (down + up).compactMap { $0 }.max() ?? 1)
       let mid = (size.height / 2).rounded()
-      area(down, ceiling: ceiling, color: dc, base: mid, up: true)
-      area(up, ceiling: ceiling, color: uc, base: mid, up: false)
+      area(
+        down, ceiling: independent ? max(1, down.compactMap { $0 }.max() ?? 1) : shared, color: dc,
+        base: mid, up: true)
+      area(
+        up, ceiling: independent ? max(1, up.compactMap { $0 }.max() ?? 1) : shared, color: uc,
+        base: mid, up: false)
       var axis = Path()
       axis.move(to: CGPoint(x: 0, y: mid + 0.5))
       axis.addLine(to: CGPoint(x: size.width, y: mid + 0.5))
       ctx.stroke(axis, with: .color(Color(nsColor: .separatorColor)), lineWidth: 0.5)
-    case .heat(let rows, let color):
-      let lane = h / CGFloat(max(1, rows.count))
-      for (r, values) in rows.enumerated() {
-        for (i, v) in values.enumerated() where i < frames.count {
-          guard let v else { continue }
-          let rect = CGRect(
-            x: x(i), y: pad + CGFloat(r) * lane, width: width(i), height: max(1, lane - 0.5))
-          ctx.fill(Path(rect), with: .color(color.opacity(0.08 + 0.92 * min(1, max(0, v / 100)))))
+    case .heat(let rows, let color, let groups):
+      // Each bank sits apart by a small gap, in bank order.
+      let order = groups.isEmpty ? [Array(rows.indices)] : groups.map { $0.ids.filter { rows.indices.contains($0) } }
+      let gap: CGFloat = order.count > 1 ? 2 : 0
+      let count = order.reduce(0) { $0 + $1.count }
+      let lane = (h - gap * CGFloat(order.count - 1)) / CGFloat(max(1, count))
+      var y = pad
+      var labels = [(String, CGFloat)]()
+      for (g, ids) in order.enumerated() {
+        if !groups.isEmpty { labels.append((groups[g].label, y + lane * CGFloat(ids.count) / 2)) }
+        for r in ids {
+          for (i, v) in rows[r].enumerated() where i < frames.count {
+            guard let v else { continue }
+            // A sample covers the interval that ends at its time, so the newest one reaches "now".
+            let start = i > 0 && !timeline.breaks(i) ? x(i - 1) : x(i) - 2
+            let rect = CGRect(x: start, y: y, width: max(1, x(i) - start), height: max(1, lane - 0.5))
+            // Load bands read apart at a glance, where a smooth fade blurs moderate and busy cores.
+            ctx.fill(Path(rect), with: .color(color.opacity(HeatBand.opacity(v))))
+          }
+          y += lane
         }
+        y += gap
+      }
+      // Bank labels sit on small plates at the oldest edge, so the newest samples stay clear.
+      for (label, mid) in labels {
+        let text = ctx.resolve(
+          Text(label).font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.secondary))
+        let s = text.measure(in: size)
+        let plate = CGRect(x: 2, y: mid - s.height / 2, width: s.width + 6, height: s.height)
+        ctx.fill(
+          Path(roundedRect: plate, cornerRadius: 3),
+          with: .color(Color(nsColor: .controlBackgroundColor).opacity(0.92)))
+        ctx.draw(text, at: CGPoint(x: 5, y: mid), anchor: .leading)
       }
     case .band(let states):
       for (i, state) in states.enumerated() where i < frames.count {
@@ -243,6 +321,31 @@ struct TrackCanvas: View {
           with: .color(InstrumentTheme.waiting.opacity(0.35)))
       }
       area(values, ceiling: ceiling, color: color, base: size.height - pad, up: true)
+    case .stacked(let layers, let ceiling):
+      // Running totals, drawn from the top layer down. Each lower fill replaces the one above.
+      var sums = [[Double?]]()
+      for layer in layers {
+        sums.append(
+          sums.last.map { below in
+            zip(below, layer.values).map { b, v in b.flatMap { b in v.map { b + $0 } } }
+          } ?? layer.values)
+      }
+      for i in layers.indices.reversed() {
+        area(
+          sums[i], ceiling: ceiling, color: layers[i].color, base: size.height - pad, up: true,
+          replace: i < layers.count - 1)
+      }
+    case .levels(let values, let levels, let ceiling, let color):
+      for (i, v) in values.enumerated() where i < frames.count {
+        guard let v else { continue }
+        let level = i < levels.count ? levels[i] ?? 0 : 0
+        let tint =
+          level >= 2 ? InstrumentTheme.critical : level == 1 ? InstrumentTheme.warning : color
+        let top = CGFloat(min(1, max(0, v / max(ceiling, .leastNonzeroMagnitude)))) * h
+        ctx.fill(
+          Path(CGRect(x: x(i), y: pad + h - top, width: width(i), height: max(1, top))),
+          with: .color(tint.opacity(0.55)))
+      }
     }
   }
 }

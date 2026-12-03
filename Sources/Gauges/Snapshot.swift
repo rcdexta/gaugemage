@@ -6,6 +6,20 @@
   /// showing a window, adding a status item or taking focus.
   /// Usage: GAUGEMAGE_SNAPSHOT=<folder> [GAUGEMAGE_SNAPSHOT_DARK=1] [GAUGEMAGE_SNAPSHOT_WAIT=<seconds>]
   /// .build/debug/GaugeMage
+  /// Debug builds only, for site screenshots: with GAUGEMAGE_SNAPSHOT_DEMO=1, runs show stand-in
+  /// project names, so published images never show the real folders on this Mac.
+  enum DemoNames {
+    static let on = ProcessInfo.processInfo.environment["GAUGEMAGE_SNAPSHOT_DEMO"] == "1"
+    static let names = [
+      "website", "api", "mobile-app", "docs", "infra", "design-system", "data-pipeline", "billing",
+    ]
+    static func project(_ directory: String) -> String? {
+      guard on else { return nil }
+      let hash = directory.utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) }
+      return names[Int(hash.magnitude % UInt(names.count))]
+    }
+  }
+
   @MainActor
   enum Snapshot {
     static var folder: URL? {
@@ -51,21 +65,28 @@
           save(view, folder, "settings-" + slug(pane.rawValue) + suffix)
         }
       }
-      for key in ["Runs", "CPU", "Memory", "Network"] {
-        steps.append {
-          let view = NSHostingView(
-            rootView: GlanceView(
-              model: model, key: key, open: { _ in }, settings: { _ in }, resized: { _ in }
-            )
-            .background(Color(nsColor: .windowBackgroundColor)))
-          view.frame = NSRect(origin: .zero, size: view.fittingSize)
-          let panel = NSWindow(
-            contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-          panel.contentView = view
-          view.layoutSubtreeIfNeeded()
-          save(view, folder, "glance-" + slug(key) + suffix)
+      func glance(_ key: String, _ name: String) {
+        let view = NSHostingView(
+          rootView: GlanceView(
+            model: model, key: key, open: { _ in }, settings: { _ in }, resized: { _ in }
+          )
+          .background(Color(nsColor: .windowBackgroundColor)))
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        let panel = NSWindow(
+          contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.contentView = view
+        view.layoutSubtreeIfNeeded()
+        save(view, folder, name + suffix)
+      }
+      // Every graph style of every tab, then the saved styles again.
+      let styles = model.panelStyles
+      for signal in Model.builtInSignals {
+        for option in GraphStyle.options[signal] ?? [] {
+          steps.append { model.panelStyles[signal] = option.tag }
+          steps.append { glance(signal, "glance-" + slug(signal) + "-" + slug(option.tag)) }
         }
       }
+      steps.append { model.panelStyles = styles }
       steps.append { NSApp.terminate(nil) }
       // Record for a while so run lanes have history, then give SwiftUI a moment between steps.
       let wait = Double(ProcessInfo.processInfo.environment["GAUGEMAGE_SNAPSHOT_WAIT"] ?? "") ?? 7

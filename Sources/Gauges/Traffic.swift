@@ -72,9 +72,10 @@ struct NetworkTrace: View {
   let frames: [Reading], selected: Date, skin: InstrumentTheme
   let scrub: (Date) -> Void
   var body: some View {
-    let maxDown = max(1, frames.compactMap(\.rx).max() ?? 1)
-    let maxUp = max(1, frames.compactMap(\.tx).max() ?? 1)
-    return HStack(spacing: 4) {
+    // One scale for both directions, so equal bar heights mean equal rates.
+    let peak = max(1, frames.compactMap(\.rx).max() ?? 1, frames.compactMap(\.tx).max() ?? 1)
+    return HStack(alignment: .top, spacing: 4) {
+      VStack(spacing: 2) {
       GeometryReader { geo in
         Canvas { ctx, size in
           guard let first = frames.first, let final = frames.last else { return }
@@ -85,14 +86,14 @@ struct NetworkTrace: View {
           for f in frames {
             let x = (size.width - width) * f.date.timeIntervalSince(first.date) / span
             if let d = f.rx {
-              let h = middle * d / maxDown
+              let h = middle * d / peak
               ctx.fill(
                 Path(CGRect(x: x, y: middle - h, width: width, height: h)), with: .color(skin.trace)
               )
             }
             if let u = f.tx {
               ctx.fill(
-                Path(CGRect(x: x, y: middle, width: width, height: middle * u / maxUp)),
+                Path(CGRect(x: x, y: middle, width: width, height: middle * u / peak)),
                 with: .color(skin.secondary))
             }
           }
@@ -113,15 +114,17 @@ struct NetworkTrace: View {
               scrub(sample.date)
             }
           })
+      }.frame(height: 95)
+      SpanCaption(from: frames.first?.date, to: frames.last?.date, skin: skin)
       }
       VStack(alignment: .trailing) {
-        Text("↓ " + rate(maxDown))
+        Text("↓ " + rate(peak))
         Spacer()
         Text("0")
         Spacer()
-        Text("↑ " + rate(maxUp))
-      }.font(.caption2).foregroundStyle(skin.muted)
-    }.frame(height: 95).accessibilityLabel(
-      "Network history. Download above zero, upload below, with independent scales.")
+        Text("↑ " + rate(peak))
+      }.font(.caption2).foregroundStyle(skin.muted).frame(height: 95)
+    }.accessibilityElement(children: .ignore).accessibilityLabel(
+      "Network history. Download above zero, upload below, on one scale.")
   }
 }

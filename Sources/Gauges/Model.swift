@@ -45,6 +45,13 @@ final class Model: ObservableObject {
   @Published var cpuMenuStyle: String {
     didSet { UserDefaults.standard.set(cpuMenuStyle, forKey: "cpuMenuStyle") }
   }
+  /// The graph style picked on each glance tab, by signal. See GraphStyle for the choices.
+  @Published var panelStyles: [String: String] {
+    didSet { UserDefaults.standard.set(panelStyles, forKey: "panelStyles") }
+  }
+  func panelStyle(_ signal: String) -> String {
+    panelStyles[signal] ?? GraphStyle.options[signal]?.first?.tag ?? ""
+  }
   @Published var pins: [String] { didSet { UserDefaults.standard.set(pins, forKey: "pins") } }
   @Published var palette: String {
     didSet { UserDefaults.standard.set(palette, forKey: "palette") }
@@ -72,6 +79,9 @@ final class Model: ObservableObject {
       d.string(forKey: "cpuMenuStyle") ?? (d.object(forKey: "coreMenu") as? Bool).map {
         $0 ? "Cores" : "History"
       } ?? "Cores"
+    panelStyles =
+      d.dictionary(forKey: "panelStyles") as? [String: String]
+      ?? d.string(forKey: "cpuPanelStyle").map { ["CPU": $0] } ?? [:]
     pins = d.stringArray(forKey: "pins") ?? ["Runs", "CPU", "Network"]
     palette = InstrumentTheme.accent(from: d.string(forKey: "palette"))
     appearance = d.string(forKey: "appearance") ?? "System"
@@ -117,10 +127,22 @@ final class Model: ObservableObject {
       for h in (hour - 1)...hour {
         let url = Paths.history.appendingPathComponent("\(h).jsonl")
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
-        for line in data.split(separator: 10).suffix(451) {
-          if let r = try? JSONDecoder().decode(Reading.self, from: Data(line)), r.date >= cutoff {
-            frames.append(r)
+        let lines = data.split(separator: 10)
+        let recent = lines.suffix(451)
+        // A slim line takes its run details from the last line with full runs, which can
+        // come before the recent lines.
+        let full = Data("\"runs\":".utf8)
+        var details = lines[..<recent.startIndex].last { $0.range(of: full) != nil }
+          .flatMap { try? JSONDecoder().decode(Reading.self, from: Data($0)) }?.runs
+        for line in recent {
+          guard var r = try? JSONDecoder().decode(Reading.self, from: Data(line)) else { continue }
+          if let loads = r.runLoads {
+            r.runs = RunReading.expand(details, loads)
+            r.runLoads = nil
+          } else if r.runs != nil {
+            details = r.runs
           }
+          if r.date >= cutoff { frames.append(r) }
         }
       }
       let restored = frames
@@ -270,11 +292,15 @@ final class Model: ObservableObject {
         label + " · " + bytes(r.compressed) + " compressed · " + bytes(r.swap) + " swap"
       )
     }
-    if let run = r.runs?.first(where: { $0.state == "waiting" }) {
+    if let run = r.runs?.first(where: { $0.waitsNow(at: r.date) }) {
+      // One time only: when the wait began, so the line never shows two different clocks.
       return (
         run.agent + " is waiting for approval",
-        label + " · " + run.project + (run.tool.map { " · " + $0 } ?? "")
-          + (run.since.map { " · waiting " + elapsed(r.date.timeIntervalSince($0)) } ?? "")
+        run.project + (run.tool.map { " · " + $0 } ?? "")
+          + (run.since.map {
+            " · since " + timeFormat.string(from: $0).prefix(5) + " ("
+              + elapsed(r.date.timeIntervalSince($0)) + ")"
+          } ?? "")
       )
     }
     if r.thermal >= 2 {

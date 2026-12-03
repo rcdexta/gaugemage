@@ -89,7 +89,7 @@ components:
     padding: "9px 14px"
   glance-panel:
     rounded: "{rounded.glance}"
-    width: "310px"
+    width: "340px"
     padding: "10px 14px"
   glance-header-value:
     textColor: "{colors.label-ink}"
@@ -134,10 +134,11 @@ All colors are macOS system colors. They follow light and dark appearance and In
 
 ### Primary
 - **Data Accent** (macOS accent, System Blue by default): draws the first series on every track. It also draws the per-core heat map, saved gauge lines, the glance progress bars, the active run dot and the What Happened Just Now bars. The user picks it in Settings, General.
-- **Accent choices**: System (the macOS accent, but blue when that accent is red, orange, pink or purple), Blue (systemBlue), Teal (systemTeal), Green (systemGreen) and Graphite (systemGray). Orange, red, pink and purple are left out on purpose. The picker draws them as 16 pt circles, like the accent swatches in System Settings.
+- **Accent choices**: System, Blue (systemBlue), Teal (systemTeal), Green (systemGreen) and Graphite (systemGray). System uses the macOS accent. If the macOS accent is red, orange, pink or purple, System uses blue. Orange, red, pink and purple are left out on purpose. The picker draws them as 16 pt circles, like the accent swatches in System Settings.
 
 ### Secondary
 - **Neutral Second Series** (systemGray): draws the second series, such as GPU, upload, swap-outs, disk writes and Mac CPU under All runs. It is neutral so it never reads as pressure. When the accent is Graphite, the second series switches to systemBlue so the two stay apart.
+- **Light Accent** (the data accent at 50 percent): draws a part of the first series in a stack, such as system time under user time and compressed memory. Gray stays free for the GPU beside the CPU tracks.
 
 ### Tertiary
 - **Waiting Purple** (systemPurple): an agent run waits for your approval or your reply. It colors the info bar tint and the waiting run glyphs. It also colors the Waiting status text, the sidebar Runs count, the waiting spans on run lanes and the Runs status item icon.
@@ -189,7 +190,7 @@ The detail pane stacks an optional info bar over a VSplitView. The top half is t
 
 The track area has a 22 pt ruler and a 168 pt header column. Track heights follow the data. A state band is 22 pt and a series is 34 pt. A run lane is 38 pt. Mirrored network tracks are 40 to 60 pt. The heat map gives 4 pt to each core. One pt dividers separate every row.
 
-The summary bar uses 14 pt horizontal and 9 pt vertical padding, with 22 pt between stats. Info bars use 14 by 7 pt. The glance panel is 310 pt wide with 14 by 10 pt content padding, 8 pt between blocks and 16 pt between stats. Settings is a fixed 500 by 420 grouped form. Sheets use 20 pt padding.
+The summary bar uses 14 pt horizontal and 9 pt vertical padding, with 22 pt between stats. Info bars use 14 by 7 pt. The glance panel is 340 pt wide with 14 by 10 pt content padding, 8 pt between blocks and 16 pt between stats. Settings is a fixed 500 by 420 grouped form. Sheets use 20 pt padding.
 
 Time reads in two forms. An exact moment uses stamp(): the time today, "Yesterday" and the time, or the day and the time. A table column uses shortStamp(), which follows Mail's date column: the time today, then "Yesterday", then the day alone. Missing values show an em dash glyph. Rates show a down arrow for download and an up arrow for upload. A middle dot separates parts of one line.
 
@@ -221,7 +222,7 @@ Corners are small and native. Graph wells and menu row highlights round at 4 pt.
 ### Navigation
 - **Sidebar:** a native source list with SF Symbols and live trailing values. When a run waits, the Runs value turns purple.
 - **Settings:** a toolbar tab view with General, Menu Bar, Runs and Gauges panes, each with an SF Symbol.
-- **Status items:** CPU and Network draw custom template images. Memory, Disk Space and saved gauges show a symbol and a monospaced title. When a run waits, the Runs item shows a purple hand icon.
+- **Status item:** one menu bar item draws every pinned readout side by side, 10 pt apart, so no other app's item can land between them. CPU and Network draw custom template images. Runs, Memory, Disk Space and saved gauges show a symbol and a monospaced title. When a run waits for approval, Runs shows a purple hand, and a purple reply bubble when it waits for a reply. A click opens the clicked readout's tab, and the panel hangs under that readout.
 
 ### Dense Table
 Activity Monitor density through one helper, denseTable(): bordered style, alternating row backgrounds, small control size. Numeric columns align trailing with monospaced digits. PIDs and the Run column use the secondary label color. Every column sorts. Ended runs drop to the secondary color and show an em dash glyph for live values.
@@ -230,7 +231,7 @@ Activity Monitor density through one helper, denseTable(): bordered style, alter
 Instruments-style lanes on one 15 minute axis. Five kinds:
 - **Series:** a 1 pt accent line over a 28 percent fill, on a 0 to ceiling scale.
 - **Mirrored:** download above a center axis in the accent, upload below it in the second series color.
-- **Heat:** one lane per core, accent opacity from 8 percent at idle to full at 100 percent.
+- **Heat:** one lane per core, in five load bands of accent opacity: 8 percent under 10 percent load, then 30, 55, 80 and full at 85 percent load and above. Banks sit apart by a 2 pt gap, each with a short label (E, P1, P2) on a small plate at the oldest edge. A key reads Idle, Moderate and Busy. Each column fills the interval that ends at its sample, so the newest sample reaches now.
 - **Band:** spans at 75 percent opacity, orange for warning and red for critical.
 - **Run:** run CPU as a series, with purple spans at 35 percent opacity where the run waited.
 
@@ -243,7 +244,7 @@ A row of Stat views on the bar material, as in Activity Monitor. Each Stat puts 
 A full width bar above the tracks, like the info bar in Mail. It shows only for an overdue recorder (orange, clock symbol) or a waiting run (purple, raised hand). It has a semibold finding, a secondary detail, an optional small button, and a 12 percent tint of the state color. When it shows, the window subtitle summarizes the pane instead of repeating the finding.
 
 ### Glance Panel
-A 310 pt panel in menu material that hangs from its status item. The header has a 13 pt semibold title, a 17 pt semibold value and a caption detail. A graph well or progress bar, a row of Stats and up to five processes follow. If runs exist, a run summary line comes next. Menu rows (Open GaugeMage, Settings, Quit GaugeMage) highlight in the macOS accent with white text, like menu items.
+A 340 pt panel in menu material that hangs from the clicked readout in the status item. A row of category tabs (Runs, CPU, Memory, Network, Disk) comes first. Each tab shows its name in 11 pt over its live value in 12 pt medium with monospaced digits. The value is tinted for waiting runs, memory pressure and low disk space. The panel opens on the clicked item's category, and the picked tab sits on a 10 percent label fill with a 6 pt radius. The header has a 13 pt semibold title, a 17 pt semibold value and a caption detail. A graph well or progress bar, one or two rows of Stats and up to five apps and agent runs follow. The list groups helper processes under their app and each agent run with its whole process tree. A last row names what the list leaves out, so the rows add up to the total. On Network the rows come from one per-process sample, with that sample's time and its own Total row. A mirrored chart in the panel labels the peak of each half at its oldest edge, and each half has its own scale. Each tab has a small segmented control above its graph that picks the graph style. CPU offers Heat map, Cores, Clusters and User & System. Memory offers Used, Pressure, Composition and Swap. Network offers Throughput, Links and Processes. Disk offers Activity, Reads & Writes and Folders. Runs offers List and Timeline. Pressure colors each sample by its level, in the data accent, orange or red. A chart with two or more series has a color key in its time caption. The styles of one tab share one height, so the rows below stay in place. The panel keeps the choice of each tab between launches. The window shows every style at once. History styles are tracks on its time axis. Moment styles, such as the core bars and the folder bar, sit in its summary bar and follow the cursor. If runs are waiting, a run summary line comes next. Menu rows (Open GaugeMage, Settings, Quit GaugeMage) highlight in the macOS accent with white text, like menu items.
 
 ### Run Glyph
 One 18 pt wide slot per state, so names line up. A purple raised hand for approval and a purple speech bubble for a reply. A small filled circle in the accent for active and a small hollow secondary circle for idle. Ended runs show a tertiary stop circle.

@@ -15,13 +15,51 @@ struct RunReading: Codable, Identifiable, Equatable {
   var tool: String? = nil
   /// True when an installed hook reported this run. Approval state is only known with a hook.
   var hooked: Bool? = nil
+  /// A wait for approval that began within the last hour. Older waits are usually
+  /// sessions left open, so they stay in the Runs list but do not raise the banner.
+  func waitsNow(at date: Date) -> Bool {
+    state == "waiting" && (since.map { date.timeIntervalSince($0) < 3600 } ?? true)
+  }
+  /// Everything except what changes from sample to sample: the numbers and the state, which
+  /// flips between active and idle often. When any run's details change, the next history
+  /// line writes the full runs again.
+  var details: RunReading { with(RunLoad(p: pid, c: 0, r: 0, n: 0, s: "")) }
+  var load: RunLoad {
+    RunLoad(p: pid, c: cpu, r: resident, n: processes, s: state, b: busiest, w: since)
+  }
+  func with(_ load: RunLoad) -> RunReading {
+    RunReading(
+      pid: pid, agent: agent, directory: directory, started: started, cpu: load.c,
+      resident: load.r, processes: load.n, busiest: load.b, state: load.s, since: load.w,
+      tool: tool, hooked: hooked)
+  }
+  /// The full runs of a slim history line: the last full line's details, matched by pid, with
+  /// this line's loads in this line's order. nil when a load has no details, so a mismatch
+  /// never shows wrong numbers.
+  static func expand(_ details: [RunReading]?, _ loads: [RunLoad]) -> [RunReading]? {
+    guard let details else { return nil }
+    let byPid = Dictionary(details.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+    let runs = loads.compactMap { load in byPid[load.p].map { $0.with(load) } }
+    return runs.count == loads.count ? runs : nil
+  }
   /// The folder name. Generic checkout folders such as worktree also show their parent.
   var project: String {
+    #if DEBUG
+      if let demo = DemoNames.project(directory) { return demo }
+    #endif
     let url = URL(fileURLWithPath: directory)
     let name = url.lastPathComponent
     guard ["worktree", "repo", "src", "workspace", "checkout"].contains(name.lowercased()) else { return name }
     return url.deletingLastPathComponent().lastPathComponent + "/" + name
   }
+}
+
+/// A run's numbers in a slim history line, with short keys because every line repeats them.
+struct RunLoad: Codable, Equatable {
+  /// pid, CPU, resident memory, process count and state.
+  let p: Int32, c: Double, r: Double, n: Int, s: String
+  /// The busiest descendant, and when the state began.
+  var b: String? = nil, w: Date? = nil
 }
 
 enum Runs {

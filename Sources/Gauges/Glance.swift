@@ -14,6 +14,8 @@ final class Glance: NSObject, NSWindowDelegate {
   private var panel: GlancePanel?
   private var monitor: Any?
   private weak var button: NSStatusBarButton?
+  /// The clicked readout inside the button, so the panel hangs under it. nil means the whole button.
+  private var anchorRect: NSRect?
   private(set) var key: String?
   private var height: CGFloat = 200
 
@@ -25,14 +27,15 @@ final class Glance: NSObject, NSWindowDelegate {
 
   var isShown: Bool { panel?.isVisible == true }
 
-  func toggle(_ key: String, from button: NSStatusBarButton) {
-    if isShown && self.key == key { close() } else { show(key, from: button) }
+  func toggle(_ key: String, from button: NSStatusBarButton, segment: NSRect? = nil) {
+    if isShown && self.key == key { close() } else { show(key, from: button, segment: segment) }
   }
 
-  func show(_ key: String, from button: NSStatusBarButton) {
+  func show(_ key: String, from button: NSStatusBarButton, segment: NSRect? = nil) {
     close()
     self.key = key
     self.button = button
+    anchorRect = segment
     button.highlight(true)
     let panel = GlancePanel(
       contentRect: NSRect(x: 0, y: 0, width: GlanceView.width, height: height),
@@ -105,7 +108,7 @@ final class Glance: NSObject, NSWindowDelegate {
   /// Hang the panel from the status item, inside the screen, like a status item menu.
   private func place() {
     guard let panel, let button, let window = button.window else { return }
-    let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+    let anchor = window.convertToScreen(button.convert(anchorRect ?? button.bounds, to: nil))
     let screen = window.screen ?? NSScreen.main
     let visible = screen?.visibleFrame ?? anchor
     var x = anchor.minX
@@ -136,20 +139,27 @@ private struct HeightKey: PreferenceKey {
 }
 
 struct GlanceView: View {
-  static let width: CGFloat = 310
+  static let width: CGFloat = 340
   @ObservedObject var model: Model
   let key: String
   let open: (String) -> Void, settings: (String?) -> Void, resized: (CGFloat) -> Void
   @Environment(\.colorScheme) private var scheme
+  /// The tab picked in this panel. Until then the panel shows the clicked item's own category.
+  @State private var picked: String?
   private var skin: InstrumentTheme { InstrumentTheme(model.palette, dark: scheme == .dark) }
-  private var gauge: SavedGauge? { model.recipes.first { $0.id == key } }
-  private var pane: String {
-    gauge.map { Pane.gauge($0.id) } ?? (key == "Overview" ? model.view : key)
+  private var current: String {
+    picked
+      ?? (key == "Overview"
+        ? (Model.builtInSignals.contains(model.view) ? model.view : "CPU") : key)
   }
+  private var gauge: SavedGauge? { model.recipes.first { $0.id == current } }
+  private var pane: String { gauge.map { Pane.gauge($0.id) } ?? current }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if let r = model.latest {
+        tabs(r).padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 5)
+        Separator()
         if model.stale {
           Label(
             "Recorder overdue · last sample " + timeFormat.string(from: r.date),
@@ -159,9 +169,10 @@ struct GlanceView: View {
             .top, 10)
         }
         content(r).padding(.horizontal, 14).padding(.vertical, 10)
-        if key != "Runs", let runs = r.runs, !runs.isEmpty {
+        let waiting = (r.runs ?? []).filter { $0.state == "waiting" || $0.state == "input" }
+        if current != "Runs", !waiting.isEmpty {
           Separator()
-          runSummary(runs)
+          runSummary(waiting)
         }
       } else {
         Text("Waiting for the recorder…").foregroundStyle(.secondary).padding(14)
@@ -186,57 +197,102 @@ struct GlanceView: View {
 
   @ViewBuilder private func content(_ r: Reading) -> some View {
     let timeline = Timeline(frames: model.history, end: model.chipEnd)
-    switch key {
+    switch current {
     case "CPU":
       VStack(alignment: .leading, spacing: 8) {
-        header("CPU", pct(r.cpu), detail: ChipHardware.current.name)
-        TrackCanvas(
-          kind: .heat(
-            (0..<r.cores.count).map { c in
-              model.history.map { $0.cores.indices.contains(c) ? $0.cores[c] : nil }
-            }, color: skin.trace),
-          timeline: timeline
-        ).frame(height: CGFloat(max(30, r.cores.count * 3))).background(
-          skin.well, in: RoundedRectangle(cornerRadius: 4))
-        HStack(spacing: 16) {
-          Stat("User", pct(r.user))
-          Stat("System", pct(r.system))
-          Stat("Idle", pct(max(0, 100 - r.cpu)))
-          Stat("GPU", pct(r.gpu))
+        // The split folds into the header line. Thermal state shows only when it is raised.
+        header(
+          "CPU", pct(r.cpu),
+          detail: "User " + pct(r.user) + " · System " + pct(r.system)
+            + (r.thermal >= 2 ? " · Thermal " + thermalName(r.thermal) : ""),
+          tint: r.thermal >= 3
+            ? InstrumentTheme.critical : r.thermal == 2 ? InstrumentTheme.warning : nil)
+        let banks = ChipHardware.current.groups(for: r.cores.count)
+        stylePicker("CPU")
+        cpuGraph(r, timeline, CoreBank.clusters(banks))
+        // Where the load is: one row of cluster loads, with the busiest core under it.
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 16) {
+            ForEach(banks.filter { $0.channel != nil }, id: \.title) { bank in
+              Stat(
+                bank.title, (bank.load(r).map { String(format: "%.0f%%", $0) } ?? "—") + " · " + bank.clock(r)
+              ).help("Average load, and " + CoreBank.clockHelp.prefix(1).lowercased() + CoreBank.clockHelp.dropFirst())
+            }
+          }
+          // The busiest core, then the GPU, its own chip, set apart by a rule.
+          HStack(spacing: 16) {
+            if let hot = r.cores.indices.max(by: { r.cores[$0] < r.cores[$1] }),
+              let bank = banks.first(where: { $0.ids.contains(hot) })
+            {
+              Stat(
+                "Busiest core",
+                bank.title + " · " + String(format: "%02d", hot) + " · "
+                  + String(format: "%.0f%%", r.cores[hot]))
+            }
+            Divider().frame(height: 26)
+            Stat("GPU", pct(r.gpu))
+          }
         }
-        processes(
-          r.processes.sorted { $0.cpu > $1.cpu }, title: "Processes",
-          value: { String(format: "%.1f%%", $0.cpu) }, runs: r.runs ?? [])
+        let groups = ProcessGroup.groups(r).sorted { $0.cpu > $1.cpu }
+        groupList(
+          groups, title: "Apps and agent runs, share of the whole Mac",
+          value: { String(format: "%.1f%%", $0.cpu) },
+          other: (
+            "Others, system and short-lived",
+            pct(max(0, r.cpu - groups.prefix(5).reduce(0) { $0 + $1.cpu })),
+            "CPU no listed app or run accounts for: smaller apps, kernel work, and processes that started and ended between samples"
+          ))
       }
     case "Memory":
       let physical = Double(ProcessInfo.processInfo.physicalMemory)
       VStack(alignment: .leading, spacing: 8) {
-        header("Memory", bytes(r.memory), detail: "of " + bytes(physical))
-        ProgressView(value: min(1, r.memory / max(1, physical))).tint(
+        let tint =
           r.pressure >= 4
-            ? InstrumentTheme.critical : r.pressure == 2 ? InstrumentTheme.warning : skin.trace)
+          ? InstrumentTheme.critical : r.pressure == 2 ? InstrumentTheme.warning : nil
+        header("Memory", bytes(r.memory), detail: "used of " + bytes(physical))
+        stylePicker("Memory")
+        memoryGraph(r, timeline, physical: physical, tint: tint)
         HStack(spacing: 16) {
-          Stat("Pressure", pressureName(r.pressure))
+          Stat(
+            "Pressure",
+            pressureName(r.pressure) + (r.pressurePercent.map { " · " + whole($0) } ?? "")
+          ).foregroundStyle(tint ?? .primary)
+          Stat("Active", bytes(r.memory - r.wired - r.compressed))
           Stat("Wired", bytes(r.wired))
           Stat("Compressed", bytes(r.compressed))
-          Stat("Swap", bytes(r.swap))
         }
-        processes(
-          r.processes.sorted { $0.resident > $1.resident }, title: "Processes",
-          value: { bytes($0.resident) }, runs: r.runs ?? [])
+        HStack(spacing: 16) {
+          Stat("Available", bytes(max(0, physical - r.memory)))
+          Stat("Swap used", bytes(r.swap))
+          Stat(
+            "Swap-outs", r.swapOutPagesPerSecond.map { String(format: "%.0f pages/s", $0) } ?? "—")
+        }
+        let groups = ProcessGroup.groups(r).sorted { $0.resident > $1.resident }
+        groupList(
+          groups, title: "Apps and agent runs", value: { bytes($0.resident) },
+          other: (
+            "Other apps",
+            bytes(max(0, r.memory - r.wired - r.compressed - groups.prefix(5).reduce(0) { $0 + $1.resident })),
+            "Active memory of apps and runs not listed. Wired and compressed memory are in the stats above."
+          ))
       }
     case "Network":
+      let style = model.panelStyle("Network")
       VStack(alignment: .leading, spacing: 8) {
         header(
           "Network", "↓ " + rate(r.rx),
-          detail: "↑ " + rate(r.tx) + " · " + (r.routeLabel ?? r.networkLabel))
-        TrackCanvas(
-          kind: .mirrored(
-            down: model.history.map(\.rx), up: model.history.map(\.tx), downColor: skin.trace,
-            upColor: skin.secondary),
-          timeline: timeline
-        ).frame(height: 44).background(skin.well, in: RoundedRectangle(cornerRadius: 4))
-        ForEach(r.links ?? []) { link in
+          detail: "↑ " + rate(r.tx) + " · all links · default route " + (r.routeLabel ?? r.networkLabel))
+        stylePicker("Network")
+        networkGraph(r, timeline)
+        let recent = model.history.filter { $0.date >= timeline.start }
+        HStack(spacing: 16) {
+          Stat("Received", bytes(r.received))
+          Stat("Sent", bytes(r.sent))
+          Stat("Peak ↓", rate(recent.compactMap(\.rx).max())).help("Highest in the last 15 minutes")
+          Stat("Peak ↑", rate(recent.compactMap(\.tx).max())).help("Highest in the last 15 minutes")
+        }
+        // The Links and Processes graphs already list these rows.
+        ForEach(style == "Links" ? [] : r.links ?? []) { link in
           HStack {
             Text(link.transport + " (" + link.device + ")")
             Spacer()
@@ -244,35 +300,76 @@ struct GlanceView: View {
               .secondary)
           }.font(.callout)
         }
-        if let rows = r.traffic?.rows, !rows.isEmpty {
-          SectionTitle("Processes")
-          ForEach(rows.prefix(5)) { row in
-            HStack {
-              Text(processLabel(trafficName(row.name).name, run: row.run, runs: r.runs ?? []))
-                .lineLimit(1)
+        if style != "Processes", let sample = r.traffic, !sample.rows.isEmpty {
+          let shown = Array(sample.rows.prefix(5))
+          SectionTitle("Processes at " + timeFormat.string(from: sample.date))
+          ForEach(shown) { row in
+            HStack(spacing: 6) {
+              let label = processLabel(trafficName(row.name).name, run: row.run, runs: r.runs ?? [])
+              // Names give way before rates, so a rate never wraps.
+              Text(label).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+              // Agent processes carry their project, so sessions of one agent stay apart.
+              if let run = (r.runs ?? []).first(where: { $0.pid == row.run }), run.project != label {
+                Text(run.project).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+              }
               Spacer()
-              Text("↓ " + rate(row.down) + "  ↑ " + rate(row.up)).monospacedDigit()
-                .foregroundStyle(.secondary)
+              rates(row.down, row.up)
             }.font(.callout)
           }
+          // Against the total recorded when the processes were measured, so both sides match.
+          let then = model.history.last { $0.date <= sample.date } ?? r
+          HStack {
+            Text("Everything else").foregroundStyle(.secondary)
+            Spacer()
+            rates(
+              max(0, (then.rx ?? 0) - shown.reduce(0) { $0 + $1.down }),
+              max(0, (then.tx ?? 0) - shown.reduce(0) { $0 + $1.up }))
+          }.font(.callout)
+            .help("Traffic of unlisted processes and the system when the processes were measured")
+          // That moment's own total, so the list adds up on screen.
+          HStack {
+            Text("Total")
+            Spacer()
+            rates(then.rx ?? 0, then.tx ?? 0)
+          }.font(.callout.weight(.medium))
         }
       }
     case "Disk Space":
       VStack(alignment: .leading, spacing: 8) {
+        // "free" sits on the number, so it never reads like the used memory beside it.
         header(
-          "Disk Space", bytes(r.diskFree),
-          detail: "free" + (r.diskCapacity.map { " of " + bytes($0) } ?? ""))
-        if let capacity = r.diskCapacity, let free = r.diskFree, capacity > 0 {
-          ProgressView(value: min(1, max(0, (capacity - free) / capacity))).tint(
-            free < 5e9 ? InstrumentTheme.critical : skin.trace)
+          "Disk Space", bytes(r.diskFree) + " free",
+          detail: (r.diskCapacity.map { "of " + bytes($0) } ?? "")
+            + (Self.startupVolume.map { " on " + $0 } ?? ""))
+        // The capacity bar sits under its number, with what it shows. Folders draws a fuller one.
+        if model.panelStyle("Disk Space") != "Folders", let capacity = r.diskCapacity,
+          let free = r.diskFree, capacity > 0
+        {
+          VStack(alignment: .leading, spacing: 3) {
+            ProgressView(value: min(1, max(0, (capacity - free) / capacity))).tint(
+              free < 5e9 ? InstrumentTheme.critical : skin.trace)
+            HStack {
+              Text(bytes(capacity - free) + " used")
+              Spacer()
+              Text(whole((capacity - free) / capacity * 100) + " full")
+            }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
+          }
         }
+        stylePicker("Disk Space")
+        if let free = r.diskFree, free < 5e9 {
+          Label(
+            "Less than 5 GB left on the startup disk", systemImage: "exclamationmark.triangle.fill"
+          )
+          .font(.callout).foregroundStyle(InstrumentTheme.critical)
+        }
+        diskGraph(r, timeline)
         HStack(spacing: 16) {
           Stat("Reads", rate(r.diskRead))
           Stat("Writes", rate(r.diskWrite))
         }
       }
     case "Runs":
-      runList(r.runs ?? [])
+      runList(r.runs ?? [], timeline)
     default:
       if let gauge {
         VStack(alignment: .leading, spacing: 8) {
@@ -285,54 +382,388 @@ struct GlanceView: View {
           )
           .frame(height: 48).allowsHitTesting(false)
         }
-      } else {
-        overview(r)
       }
     }
   }
 
-  private func header(_ title: String, _ value: String, detail: String) -> some View {
+  // MARK: Graph styles
+
+  /// A segmented control that picks this tab's graph style. Each tab keeps its own choice.
+  private func stylePicker(_ signal: String) -> some View {
+    Picker(
+      "Graph style",
+      selection: Binding(
+        get: { model.panelStyle(signal) }, set: { model.panelStyles[signal] = $0 })
+    ) {
+      ForEach(GraphStyle.options[signal] ?? [], id: \.tag) { Text($0.title).tag($0.tag) }
+    }.pickerStyle(.segmented).labelsHidden().controlSize(.small)
+  }
+
+  /// The chart height every style of a tab shares, so switching never moves the rows below.
+  /// A style without a time caption adds the caption's 14 pt to its own height.
+  private static let graphHeight: CGFloat = 56
+
+  private func whole(_ v: Double?) -> String { v.map { String(format: "%.0f%%", $0) } ?? "—" }
+
+  private func span(_ timeline: Timeline, keys: [LegendItem] = [], leading: CGFloat = 0)
+    -> some View
+  {
+    SpanCaption(from: timeline.start, to: timeline.end, skin: skin)
+      .overlay {
+        HStack(spacing: 8) { ForEach(keys.indices, id: \.self) { LegendKey(item: keys[$0]) } }
+          .font(.system(size: 9)).foregroundStyle(skin.muted)
+      }
+      .padding(.leading, leading).padding(.top, -5)
+  }
+
+  /// Download and upload in two right-aligned columns, so rows compare at a glance.
+  private func rates(_ down: Double, _ up: Double) -> some View {
+    HStack(spacing: 8) {
+      Text("↓ " + rate(down)).frame(width: 82, alignment: .trailing)
+      Text("↑ " + rate(up)).frame(width: 74, alignment: .trailing)
+    }.monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
+  }
+
+  /// The scale of each half of a mirrored chart, at the oldest edge so the newest samples stay clear.
+  private func scale(_ top: String, _ bottom: String) -> some View {
+    VStack(alignment: .leading) {
+      Text(top)
+      Spacer()
+      Text(bottom)
+    }.font(.system(size: 9)).monospacedDigit().foregroundStyle(skin.muted)
+      .padding(.horizontal, 4).padding(.vertical, 2)
+      .frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false)
+  }
+
+  /// Rows that pair a label and value with a small history, like the window's tracks.
+  @ViewBuilder private func rowsGraph(
+    _ rows: [GraphRow], _ timeline: Timeline, height: CGFloat, keys: [LegendItem] = []
+  ) -> some View {
+    let gap: CGFloat = 6
+    let count = CGFloat(max(1, rows.count))
+    let rowHeight = (height - gap * (count - 1)) / count
+    VStack(alignment: .leading, spacing: gap) {
+      ForEach(rows.indices, id: \.self) { i in
+        let row = rows[i]
+        HStack(spacing: 8) {
+          // One line, so three rows still fit the shared height.
+          HStack(spacing: 4) {
+            Text(row.title).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 2)
+            Text(row.value).fontWeight(.medium).monospacedDigit()
+              .foregroundStyle(row.tint ?? .primary)
+          }.font(.caption).frame(width: 112)
+          well(row.kind, timeline, height: rowHeight)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.title + ", " + row.value + " now, last 15 minutes")
+      }
+    }
+    span(timeline, keys: keys, leading: 120)
+  }
+
+  @ViewBuilder private func cpuGraph(_ r: Reading, _ timeline: Timeline, _ banks: [CoreBank])
+    -> some View
+  {
+    let heat = CGFloat(max(30, r.cores.count * 3))
+    let height = heat + 38
+    switch model.panelStyle("CPU") {
+    case "Cores":
+      CoreBars(reading: r, banks: banks, skin: skin).frame(height: height + 14)
+    case "Clusters":
+      rowsGraph(
+        banks.map { bank in
+          GraphRow(
+            title: bank.title, value: whole(bank.load(r)),
+            kind: .series(model.history.map { bank.load($0) }, ceiling: 100, color: skin.trace))
+        }, timeline, height: height)
+    case "Split":
+      well(.stacked(Layers.cpu(model.history, skin), ceiling: 100), timeline, height: height)
+        .accessibilityLabel("User and system load, last 15 minutes")
+      span(timeline, keys: [LegendItem("User", skin.trace), LegendItem("System", skin.trace.opacity(0.5))])
+    default:
+      TrackCanvas(
+        kind: .heat(
+          (0..<r.cores.count).map { c in
+            model.history.map { $0.cores.indices.contains(c) ? $0.cores[c] : nil }
+          }, color: skin.trace, groups: HeatGroup.banks(r.cores.count)),
+        timeline: timeline
+      ).frame(height: heat).background(skin.well, in: RoundedRectangle(cornerRadius: 4))
+      well(.series(model.history.map(\.cpu), ceiling: 100, color: skin.trace), timeline)
+      span(timeline, keys: LegendItem.heat(skin.trace))
+    }
+  }
+
+  @ViewBuilder private func memoryGraph(
+    _ r: Reading, _ timeline: Timeline, physical: Double, tint: Color?
+  ) -> some View {
+    let frames = model.history
+    let height = Self.graphHeight
+    switch model.panelStyle("Memory") {
+    case "Pressure":
+      // Activity Monitor's pressure graph: each sample's pressure, colored by its level.
+      well(
+        .levels(
+          frames.map(\.pressurePercent),
+          levels: frames.map { $0.pressure >= 4 ? 2 : $0.pressure == 2 ? 1 : 0 }, ceiling: 100,
+          color: skin.trace), timeline, height: height
+      ).accessibilityLabel("Memory pressure, last 15 minutes")
+      span(
+        timeline,
+        keys: [
+          LegendItem("Normal", skin.trace), LegendItem("Warning", InstrumentTheme.warning),
+          LegendItem("Critical", InstrumentTheme.critical),
+        ])
+    case "Composition":
+      well(.stacked(Layers.memory(frames, skin), ceiling: physical), timeline, height: height)
+        .accessibilityLabel("Active, wired and compressed memory, last 15 minutes")
+      span(timeline, keys: Layers.memoryKeys(skin))
+    case "Swap":
+      let swap = frames.map(\.swap)
+      let outs = frames.map(\.swapOutPagesPerSecond)
+      rowsGraph(
+        [
+          GraphRow(
+            title: "Swap used", value: bytes(r.swap),
+            kind: .series(swap, ceiling: max(1, swap.max() ?? 1), color: skin.trace)),
+          GraphRow(
+            title: "Swap-outs",
+            value: r.swapOutPagesPerSecond.map { String(format: "%.0f/s", $0) } ?? "—",
+            kind: .series(
+              outs, ceiling: max(1, outs.compactMap { $0 }.max() ?? 1), color: skin.secondary)),
+        ], timeline, height: height)
+    default:
+      // The trace shares the bar's scale, so its last point is the fill a bar would show.
+      well(.series(frames.map(\.memory), ceiling: physical, color: tint ?? skin.trace), timeline,
+        height: height)
+      span(timeline)
+    }
+  }
+
+  @ViewBuilder private func networkGraph(_ r: Reading, _ timeline: Timeline) -> some View {
+    let frames = model.history
+    let height = Self.graphHeight
+    let keys = [LegendItem("Download", skin.trace), LegendItem("Upload", skin.secondary)]
+    switch model.panelStyle("Network") {
+    case "Links":
+      let links = Array((r.links ?? []).prefix(3))
+      if links.isEmpty {
+        Text("No active links").font(.callout).foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, minHeight: height + 14)
+      } else {
+        // Two links of one kind add their device names, so the rows stay apart.
+        let shared = Set(
+          Dictionary(grouping: links, by: \.transport).filter { $0.value.count > 1 }.keys)
+        rowsGraph(
+          links.map { link in
+            let samples = frames.map { f in f.links?.first { $0.device == link.device } }
+            return GraphRow(
+              title: shared.contains(link.transport)
+                ? link.transport + " " + link.device : link.transport,
+              value: "↓ " + rate(link.down),
+              kind: .mirrored(
+                down: samples.map { $0?.down }, up: samples.map { $0?.up },
+                downColor: skin.trace, upColor: skin.secondary))
+          }, timeline, height: height, keys: keys)
+      }
+    case "Processes":
+      TrafficBars(
+        rows: (r.traffic?.rows ?? []).sorted { $0.down + $0.up > $1.down + $1.up },
+        runs: r.runs ?? [], skin: skin
+      ).frame(height: height + 14, alignment: .top)
+    default:
+      well(
+        .mirrored(
+          down: frames.map(\.rx), up: frames.map(\.tx), downColor: skin.trace,
+          upColor: skin.secondary, independent: true), timeline, height: height
+      ).overlay {
+        scale("↓ " + rate(peak(frames.map(\.rx))), "↑ " + rate(peak(frames.map(\.tx))))
+      }
+      span(timeline, keys: keys)
+    }
+  }
+
+  @ViewBuilder private func diskGraph(_ r: Reading, _ timeline: Timeline) -> some View {
+    let frames = model.history
+    let height = Self.graphHeight
+    switch model.panelStyle("Disk Space") {
+    case "Split":
+      let reads = frames.map(\.diskRead)
+      let writes = frames.map(\.diskWrite)
+      rowsGraph(
+        [
+          GraphRow(
+            title: "Reads", value: rate(r.diskRead),
+            kind: .series(
+              reads, ceiling: max(1, reads.compactMap { $0 }.max() ?? 1), color: skin.trace)),
+          GraphRow(
+            title: "Writes", value: rate(r.diskWrite),
+            kind: .series(
+              writes, ceiling: max(1, writes.compactMap { $0 }.max() ?? 1), color: skin.secondary)),
+        ], timeline, height: height)
+    case "Folders":
+      VStack(alignment: .leading, spacing: 6) {
+        if let capacity = r.diskCapacity, let free = r.diskFree, capacity > 0 {
+          let report = model.folderUsage.displayed
+          StackBar(
+            parts: StackBar.disk(
+              capacity: capacity, free: free, folders: report?.largest ?? [], color: skin.trace))
+          if report == nil {
+            Button("Scan folders in the window to split the used space") { open("Disk Space") }
+              .buttonStyle(.link).font(.caption)
+          }
+        } else {
+          Text("Disk capacity unavailable").font(.callout).foregroundStyle(.secondary)
+        }
+      }.frame(height: height + 40, alignment: .top)
+    default:
+      well(
+        .mirrored(
+          down: frames.map(\.diskRead), up: frames.map(\.diskWrite), downColor: skin.trace,
+          upColor: skin.secondary, independent: true), timeline, height: height
+      ).overlay {
+        scale("Reads " + rate(peak(frames.map(\.diskRead))), "Writes " + rate(peak(frames.map(\.diskWrite))))
+      }
+      span(timeline, keys: [LegendItem("Reads", skin.trace), LegendItem("Writes", skin.secondary)])
+    }
+  }
+
+  /// One lane per run: its CPU, with purple spans while it waited for you.
+  @ViewBuilder private func runTimeline(_ runs: [RunReading], _ timeline: Timeline) -> some View {
+    let shown = Array(runs.prefix(6))
+    let lanes = shown.map { run in (run, model.history.map { f in f.runs?.first { $0.id == run.id } }) }
+    let ceiling = max(1, lanes.flatMap { $0.1.compactMap { $0?.cpu } }.max() ?? 1)
+    rowsGraph(
+      lanes.map { run, samples in
+        GraphRow(
+          title: run.project, value: pct(run.cpu),
+          kind: .run(
+            samples.map { $0?.cpu },
+            waiting: samples.map { ["waiting", "input"].contains($0?.state ?? "") },
+            ceiling: ceiling, color: skin.trace),
+          tint: ["waiting", "input"].contains(run.state) ? InstrumentTheme.waiting : nil)
+      }, timeline, height: CGFloat(shown.count) * 22 + CGFloat(max(0, shown.count - 1)) * 6,
+      keys: [LegendItem("Waiting for you", InstrumentTheme.waiting)])
+  }
+
+  /// The startup volume, which is the disk the free space figures describe.
+  private static let startupVolume = try? URL(fileURLWithPath: "/").resourceValues(
+    forKeys: [.volumeNameKey]
+  ).volumeName
+
+  // MARK: Category tabs
+
+  /// Every category stays in view with its live value, so the panel switches without the window.
+  private func tabs(_ r: Reading) -> some View {
+    HStack(spacing: 2) {
+      ForEach(Model.builtInSignals, id: \.self) { signal in
+        let value = tabValue(signal, r)
+        GlanceTab(
+          title: signal == "Disk Space" ? "Disk" : signal, value: value.text, symbol: value.symbol,
+          tint: value.tint, selected: current == signal
+        ) { picked = signal }
+      }
+    }
+  }
+
+  private func tabValue(_ signal: String, _ r: Reading) -> (
+    text: String, symbol: String?, tint: Color?
+  ) {
+    switch signal {
+    case "Runs":
+      let runs = r.runs ?? []
+      let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }
+      // The hand means approval. A run that waits only for a reply gets the reply bubble.
+      let symbol = waiting.contains { $0.state == "waiting" } ? "hand.raised.fill" : "text.bubble.fill"
+      return !waiting.isEmpty
+        ? ("\(waiting.count)", symbol, InstrumentTheme.waiting) : ("\(runs.count)", nil, nil)
+    case "CPU":
+      return (String(format: "%.0f%%", r.cpu), nil, nil)
+    case "Memory":
+      return (
+        bytes(r.memory), nil,
+        r.pressure >= 4 ? InstrumentTheme.critical : r.pressure == 2 ? InstrumentTheme.warning : nil
+      )
+    case "Network":
+      return ("↓ " + rate(r.rx), nil, nil)
+    default:
+      return (
+        bytes(r.diskFree) + " free", nil, (r.diskFree ?? .infinity) < 5e9 ? InstrumentTheme.critical : nil
+      )
+    }
+  }
+
+  private func header(_ title: String, _ value: String, detail: String, tint: Color? = nil)
+    -> some View
+  {
     VStack(alignment: .leading, spacing: 1) {
       HStack(alignment: .firstTextBaseline) {
         Text(title).font(.system(size: 13, weight: .semibold))
         Spacer()
         Text(value).font(.system(size: 17, weight: .semibold)).monospacedDigit()
       }
-      Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      HStack {
+        Text(detail).foregroundStyle(tint ?? .secondary).lineLimit(1)
+        Spacer()
+        if !model.stale { LiveMark(skin: skin).foregroundStyle(.secondary) }
+      }.font(.caption)
     }
   }
 
-  private func processes(
-    _ rows: [ProcRow], title: String, value: @escaping (ProcRow) -> String, runs: [RunReading]
+  /// A 15 minute trace in a well, on the same time span as the other glance traces.
+  private func well(_ kind: Track.Kind, _ timeline: Timeline, height: CGFloat = 30) -> some View {
+    TrackCanvas(kind: kind, timeline: timeline).frame(height: height).background(
+      skin.well, in: RoundedRectangle(cornerRadius: 4))
+  }
+
+  /// The top five apps and agent runs, then a row for what they leave unexplained.
+  private func groupList(
+    _ groups: [ProcessGroup], title: String, value: @escaping (ProcessGroup) -> String,
+    other: (label: String, value: String, help: String)?
   ) -> some View {
     VStack(alignment: .leading, spacing: 3) {
       SectionTitle(title)
-      ForEach(rows.prefix(5)) { p in
+      ForEach(groups.prefix(5)) { g in
         HStack(spacing: 6) {
-          Text(processLabel(p, runs: runs)).lineLimit(1)
-          if let run = runs.first(where: { $0.pid == p.run }) {
-            Text(run.project).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          Text(g.name).lineLimit(1).layoutPriority(1)
+          if let detail = g.detail {
+            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
           }
           Spacer()
-          Text(value(p)).monospacedDigit().foregroundStyle(.secondary)
+          Text(value(g)).monospacedDigit().foregroundStyle(.secondary)
         }.font(.callout)
+      }
+      if let other {
+        HStack {
+          Text(other.label).foregroundStyle(.secondary)
+          Spacer()
+          Text(other.value).monospacedDigit().foregroundStyle(.secondary)
+        }.font(.callout).help(other.help)
       }
     }
   }
 
-  private func runList(_ runs: [RunReading]) -> some View {
+  private func peak(_ values: [Double?]) -> Double { max(1, values.compactMap { $0 }.max() ?? 1) }
+
+  private func runList(_ runs: [RunReading], _ timeline: Timeline) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       let active = runs.filter { $0.state == "active" }.count
       let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }.count
       header(
         "Agent Runs", "\(runs.count)",
-        detail: "\(active) active" + (waiting > 0 ? " · \(waiting) waiting" : "") + " · "
-          + pct(runs.reduce(0) { $0 + $1.cpu }) + " CPU")
+        detail: "\(active) active" + (waiting > 0 ? " · \(waiting) waiting" : "")
+          + " · \(runs.count - active - waiting) idle · "
+          + pct(runs.reduce(0) { $0 + $1.cpu }) + " CPU · "
+          + bytes(runs.reduce(0) { $0 + $1.resident }))
       if runs.isEmpty {
         Text("No Claude Code or Codex sessions are running.").font(.callout).foregroundStyle(
           .secondary)
+      } else {
+        stylePicker("Runs")
       }
-      ForEach(runs.prefix(8)) { run in
+      let timelineShown = !runs.isEmpty && model.panelStyle("Runs") == "Timeline"
+      if timelineShown { runTimeline(runs, timeline) }
+      ForEach(timelineShown ? [] : Array(runs.prefix(8))) { run in
         Button {
           open("Runs")
         } label: {
@@ -340,19 +771,25 @@ struct GlanceView: View {
             RunGlyph(state: run.state, accent: skin.trace)
             VStack(alignment: .leading, spacing: 0) {
               Text(run.project).lineLimit(1)
-              Text(run.agent + " · " + RunRow(run: run, ended: nil).status).font(.caption)
+              Text(
+                run.agent + " · " + RunRow(run: run, ended: nil).status + " · "
+                  + (run.processes == 1 ? "1 process" : "\(run.processes) processes")
+              ).font(.caption)
                 .lineLimit(1)
                 .foregroundStyle(
                   run.state == "waiting" || run.state == "input"
                     ? InstrumentTheme.waiting : .secondary)
             }
             Spacer()
-            Text(String(format: "%.1f%%", run.cpu)).monospacedDigit().foregroundStyle(.secondary)
+            VStack(alignment: .trailing, spacing: 0) {
+              Text(String(format: "%.1f%%", run.cpu))
+              Text(bytes(run.resident)).font(.caption)
+            }.monospacedDigit().foregroundStyle(.secondary)
           }.font(.callout).contentShape(Rectangle())
         }.buttonStyle(.plain)
       }
-      if runs.count > 8 {
-        Text("\(runs.count - 8) more in the window").font(.caption).foregroundStyle(.secondary)
+      if runs.count > (timelineShown ? 6 : 8) {
+        Text("\(runs.count - (timelineShown ? 6 : 8)) more in the window").font(.caption).foregroundStyle(.secondary)
       }
       if !runs.contains(where: { $0.hooked == true }) {
         Button("Turn on approval tracking…") { settings("Runs") }.buttonStyle(.link).font(.caption)
@@ -360,50 +797,21 @@ struct GlanceView: View {
     }
   }
 
-  private func runSummary(_ runs: [RunReading]) -> some View {
-    let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }
-    let active = runs.filter { $0.state == "active" }.count
-    return Button {
+  private func runSummary(_ waiting: [RunReading]) -> some View {
+    Button {
       open("Runs")
     } label: {
       HStack(spacing: 7) {
-        if let first = waiting.first {
-          RunGlyph(state: first.state, accent: skin.trace)
-          Text(
-            waiting.count == 1
-              ? first.agent + " in " + first.project + " is waiting"
-              : "\(waiting.count) runs are waiting for you"
-          ).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
-        } else {
-          Image(systemName: "terminal").foregroundStyle(.secondary)
-          Text("\(runs.count) agent runs · \(active) active").foregroundStyle(.secondary)
-        }
+        RunGlyph(state: waiting[0].state, accent: skin.trace)
+        Text(
+          waiting.count == 1
+            ? waiting[0].agent + " in " + waiting[0].project + " is waiting"
+            : "\(waiting.count) runs are waiting for you"
+        ).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
         Spacer()
         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
       }.font(.callout).padding(.horizontal, 14).padding(.vertical, 8).contentShape(Rectangle())
     }.buttonStyle(.plain)
-  }
-
-  private func overview(_ r: Reading) -> some View {
-    VStack(spacing: 0) {
-      ForEach(
-        [
-          ("CPU", pct(r.cpu)), ("Memory", bytes(r.memory)),
-          ("Network", "↓ " + rate(r.rx) + "  ↑ " + rate(r.tx)),
-          ("Disk Space", bytes(r.diskFree) + " free"),
-        ], id: \.0
-      ) { item in
-        Button {
-          open(item.0)
-        } label: {
-          HStack {
-            Label(item.0, systemImage: Pane.symbols[item.0] ?? "gauge").foregroundStyle(.primary)
-            Spacer()
-            Text(item.1).monospacedDigit().foregroundStyle(.secondary)
-          }.padding(.vertical, 4).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-      }
-    }
   }
 }
 
@@ -413,6 +821,47 @@ private struct SectionTitle: View {
   var body: some View {
     Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(
       .top, 4)
+  }
+}
+
+/// One labeled row of a rows graph.
+private struct GraphRow {
+  let title: String, value: String, kind: Track.Kind
+  var tint: Color? = nil
+}
+
+/// Download and upload per process as bars on one scale, busiest first.
+private struct TrafficBars: View {
+  let rows: [TrafficRow], runs: [RunReading], skin: InstrumentTheme
+  var body: some View {
+    if rows.isEmpty {
+      Text("Per-process traffic is measured every 8 seconds.").font(.callout)
+        .foregroundStyle(.secondary)
+    } else {
+      let shown = Array(rows.prefix(4))
+      let peak = max(1, shown.map { $0.down + $0.up }.max() ?? 1)
+      VStack(alignment: .leading, spacing: 3) {
+        ForEach(shown) { row in
+          HStack(spacing: 6) {
+            Text(processLabel(trafficName(row.name).name, run: row.run, runs: runs)).lineLimit(1)
+              .frame(width: 104, alignment: .leading)
+            GeometryReader { geo in
+              HStack(spacing: 0) {
+                Rectangle().fill(skin.trace).frame(width: geo.size.width * row.down / peak)
+                Rectangle().fill(skin.secondary).frame(width: geo.size.width * row.up / peak)
+              }
+            }.frame(height: 7)
+            // The larger direction, so the number matches the longer part of the bar.
+            Text(row.up > row.down ? "↑ " + rate(row.up) : "↓ " + rate(row.down)).monospacedDigit()
+              .foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
+          }.font(.caption).frame(height: 12).help("↓ " + rate(row.down) + "  ↑ " + rate(row.up))
+        }
+        HStack(spacing: 8) {
+          LegendKey(item: LegendItem("Download", skin.trace))
+          LegendKey(item: LegendItem("Upload", skin.secondary))
+        }.font(.system(size: 9)).foregroundStyle(skin.muted).padding(.leading, 110)
+      }
+    }
   }
 }
 
@@ -435,6 +884,38 @@ struct RunGlyph: View {
       default: Image(systemName: "circle").imageScale(.small).foregroundStyle(.secondary)
       }
     }.frame(width: 18)
+  }
+}
+
+/// A category tab: its name over its live value. The picked tab sits on a quiet fill.
+private struct GlanceTab: View {
+  let title: String, value: String
+  let symbol: String?, tint: Color?
+  let selected: Bool
+  let action: () -> Void
+  @State private var hover = false
+  var body: some View {
+    Button(action: action) {
+      VStack(spacing: 1) {
+        Text(title).font(.system(size: 11, weight: selected ? .semibold : .regular))
+          .foregroundStyle(selected ? .primary : .secondary)
+        HStack(spacing: 2) {
+          if let symbol { Image(systemName: symbol).imageScale(.small) }
+          Text(value).monospacedDigit()
+        }
+        .font(.system(size: 12, weight: .medium)).foregroundStyle(tint ?? .primary)
+        .lineLimit(1).minimumScaleFactor(0.75)
+      }
+      .frame(maxWidth: .infinity).padding(.vertical, 4)
+      .background(
+        Color.primary.opacity(selected ? 0.1 : hover ? 0.05 : 0),
+        in: RoundedRectangle(cornerRadius: 6)
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).onHover { hover = $0 }
+    .accessibilityLabel(title + ", " + value)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
 

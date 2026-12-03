@@ -10,7 +10,8 @@ struct Reading: Codable, Identifiable {
   var id: Date { date }
   let date: Date, session: UUID
   let cpu: Double, user: Double, system: Double, cores: [Double], processes: [ProcRow]
-  let processCPU: [String: Double]
+  /// CPU per process name. History lines keep only the busiest names and the watched ones.
+  var processCPU: [String: Double]
   let memory: Double, wired: Double, compressed: Double, swap: Double, pressure: Int, thermal: Int
   let interface: String, received: Double?, sent: Double?, rx: Double?, tx: Double?
   var links: [LinkReading]? = nil
@@ -39,9 +40,13 @@ struct Reading: Codable, Identifiable {
   var external: [String: Double]? = nil
   var recorderDelayDate: Date? = nil
   var recorderDelay: Double? = nil, swapOutPagesPerSecond: Double? = nil
+  /// Memory pressure in percent, as Activity Monitor shows it. nil in older recordings.
+  var pressurePercent: Double? = nil
   var storageWarning: String? = nil
   /// nil means this recording predates run tracking.
   var runs: [RunReading]? = nil
+  /// History lines only: run numbers in place of runs. See RunReading.expand.
+  var runLoads: [RunLoad]? = nil
   var diskCapacity: Double? = nil
   let diskFree: Double?, diskRead: Double?, diskWrite: Double?, gpu: Double?, battery: Double?
 }

@@ -45,6 +45,74 @@ enum StatusReadout {
       CTLineDraw(digits, ctx)
     }
   }
+  private static let textFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+
+  /// An SF Symbol and a short text, the way a menu bar item shows a title beside its image.
+  /// With a tint the symbol keeps that color, and the text draws in the menu bar's label color.
+  static func symbolText(_ symbol: String?, _ text: String, tint: NSColor? = nil) -> NSImage {
+    let plain = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+    let icon = tint.flatMap { plain?.withSymbolConfiguration(.init(paletteColors: [$0])) } ?? plain
+    let iconWidth: CGFloat = icon == nil ? 0 : 16
+    let gap: CGFloat = icon != nil && !text.isEmpty ? 4 : 0
+    let label = line(text, textFont)
+    let image = NSImage(
+      size: NSSize(width: max(1, iconWidth + gap + (text.isEmpty ? 0 : width(label))), height: 20),
+      flipped: false
+    ) { _ in
+      guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+      if let icon {
+        let scale = min(15 / icon.size.width, 15 / icon.size.height)
+        let size = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
+        icon.draw(
+          in: NSRect(x: (16 - size.width) / 2, y: 10 - size.height / 2, width: size.width, height: size.height))
+      }
+      if !text.isEmpty {
+        ctx.textMatrix = .identity
+        ctx.setFillColor((tint == nil ? NSColor.black : NSColor.labelColor).cgColor)
+        ctx.textPosition = CGPoint(x: iconWidth + gap, y: (10 - textFont.capHeight / 2).rounded(.down))
+        CTLineDraw(label, ctx)
+      }
+      return true
+    }
+    image.isTemplate = tint == nil
+    return image
+  }
+
+  /// Every readout side by side in one image, for one menu bar item, so nothing can sit between
+  /// them. Returns each readout's horizontal span, for mapping clicks.
+  static func combined(_ parts: [NSImage], gap: CGFloat = 10) -> (
+    image: NSImage, spans: [ClosedRange<CGFloat>]
+  ) {
+    var x: CGFloat = 0
+    var spans = [ClosedRange<CGFloat>]()
+    for (i, part) in parts.enumerated() {
+      if i > 0 { x += gap }
+      spans.append(x...(x + part.size.width))
+      x += part.size.width
+    }
+    // A tinted readout, such as a waiting run, makes the whole image full color. Template
+    // readouts then draw in the menu bar's label color.
+    let template = parts.allSatisfy(\.isTemplate)
+    let image = NSImage(size: NSSize(width: max(1, x), height: 20), flipped: false) { _ in
+      for (part, span) in zip(parts, spans) {
+        let rect = NSRect(x: span.lowerBound, y: 0, width: part.size.width, height: 20)
+        if template || !part.isTemplate {
+          part.draw(in: rect)
+        } else {
+          NSImage(size: part.size, flipped: false) { bounds in
+            part.draw(in: bounds)
+            NSColor.labelColor.set()
+            bounds.fill(using: .sourceAtop)
+            return true
+          }.draw(in: rect)
+        }
+      }
+      return true
+    }
+    image.isTemplate = template
+    return (image, spans)
+  }
+
   static func rate(_ value: Double?) -> String {
     guard var value, value.isFinite, value >= 0 else { return "—" }
     let units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]

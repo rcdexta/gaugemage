@@ -34,39 +34,58 @@ struct Preferences: View {
           Note("The accent color draws graphs. Purple always means an agent waits for you. Orange and red always mean pressure.")
         }
       case .menuBar:
-        Section("Show in menu bar") {
+        Section {
           ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in
             Toggle(
-              model.recipes.first { $0.id == key }?.recipe.title ?? key,
+              title(key),
               isOn: Binding(
                 get: { model.pins.contains(key) },
                 set: { on in
                   model.pins.removeAll { $0 == key }
                   if on { model.pins.append(key) }
                 }))
+            // The CPU graph styles the CPU item, so it sits under that switch.
+            if key == "CPU" {
+              Picker("CPU graph", selection: $model.cpuMenuStyle) {
+                Text("One bar per core").tag("Cores")
+                Text("Cluster load").tag("Clusters")
+                Text("Total load history").tag("History")
+              }.padding(.leading, 16).disabled(!model.pins.contains("CPU"))
+            }
           }
-        }
-        Section {
-          Picker("CPU graph", selection: $model.cpuMenuStyle) {
-            Text("One bar per core").tag("Cores")
-            Text("Cluster load").tag("Clusters")
-            Text("Total load history").tag("History")
-          }
+        } header: {
+          Text("Show in menu bar")
+        } footer: {
+          // The same filter the menu bar uses, so a removed gauge never shows here.
+          let shown = model.pins.filter { (Model.builtInSignals + model.recipes.map(\.id)).contains($0) }
+          Note(
+            shown.isEmpty
+              ? "Nothing is on. The menu bar shows one GaugeMage icon."
+              : "Menu bar order, left to right: " + shown.map(title).joined(separator: ", ")
+                + ". Newly turned on items go to the right.")
         }
       case .runs:
         Section {
+          Text(
+            "GaugeMage finds agent runs without hooks. A hook adds the moments when an agent waits for your approval or reply. Install a hook in each folder below that your agents use."
+          ).foregroundStyle(.secondary)
           if targets.isEmpty {
             Text("No Claude Code or Codex configuration was found in your home folder.").foregroundStyle(.secondary)
           }
           ForEach(targets) { target in
             LabeledContent {
               HStack {
-                Text(installed.contains(target.id) ? "On" : "Off").foregroundStyle(.secondary)
+                if installed.contains(target.id) {
+                  Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+                }
                 Button(installed.contains(target.id) ? "Remove" : "Install") { toggle(target) }
               }
             } label: {
-              Text(target.agent)
+              // The folder tells same-agent rows apart, so it leads.
               Text(target.label)
+              Text(
+                target.agent
+                  + (target.agent == "Codex" ? " · asks you to review a new hook before it runs it" : ""))
             }
           }
           if let problem {
@@ -76,7 +95,7 @@ struct Preferences: View {
           Text("Approval tracking")
         } footer: {
           Note(
-            "GaugeMage finds runs from the process list without hooks. Hooks add the moments when an agent waits for your approval or your reply. A hook records the event name, the tool name, the session, the working folder and the process ID. It never records prompts, code or commands. Codex asks you to review a new hook before it runs it."
+            "A hook records the event name, the tool name, the session, the working folder and the process ID. It never records prompts, code or commands."
           )
         }
       case .gauges:
@@ -85,10 +104,28 @@ struct Preferences: View {
             Text("Codex").tag("Codex")
             Text("Claude Code").tag("Claude Code")
           }
+          LabeledContent("Command-line tool") {
+            if let path = Wishes.providerExecutable(model.provider) {
+              Text(path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).foregroundStyle(.secondary)
+            } else {
+              Label("Not found", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(InstrumentTheme.warning)
+            }
+          }
         } footer: {
-          Note("Ideas run locally. When you ask the provider, GaugeMage sends only the text you typed to your signed-in command-line provider.")
+          Note(
+            "When you describe a new gauge in the window, GaugeMage sends only that description to this tool. The tool uses your own sign-in."
+          )
         }
-        Section("Gauge files") {
+        Section {
+          ForEach(model.recipes) { gauge in
+            LabeledContent(gauge.recipe.title) {
+              Text(GaugeDetail.source(gauge.recipe)).foregroundStyle(.secondary).lineLimit(1)
+            }
+          }
+          if model.recipes.isEmpty {
+            Text("No gauge files yet. Gauges you save in the window appear here.").foregroundStyle(.secondary)
+          }
           HStack {
             Button("Show in Finder") { NSWorkspace.shared.open(Paths.recipes) }
             Button("Reload") {
@@ -96,12 +133,21 @@ struct Preferences: View {
             }
           }
           if let issue = model.issue { Text(issue).foregroundStyle(InstrumentTheme.warning) }
+        } header: {
+          Text("Gauge files · \(model.recipes.count) loaded")
         }
       }
     }
     .formStyle(.grouped)
-    .frame(width: 500, height: 420)
+    // Each tab is as tall as its content, so no tab ends in a blank half window.
+    .scrollDisabled(true)
+    .frame(width: 500)
+    .fixedSize(horizontal: false, vertical: true)
     .onAppear(perform: reload)
+  }
+
+  private func title(_ key: String) -> String {
+    model.recipes.first { $0.id == key }?.recipe.title ?? key
   }
 
   private func reload() {
@@ -123,8 +169,10 @@ struct Preferences: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let model = Model()
-  private var status = [String: NSStatusItem](), ordered = [String](),
-    tokens = Set<AnyCancellable>()
+  /// One menu bar item draws every pinned readout, so another app's item can't land between them.
+  private var statusItem: NSStatusItem?
+  private var ordered = [String](), spans = [(key: String, range: ClosedRange<CGFloat>)]()
+  private var tokens = Set<AnyCancellable>()
   private lazy var glance = Glance(
     model: model, open: { [weak self] in self?.openWindow($0) },
     settings: { [weak self] in self?.openSettings($0) })
@@ -136,8 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private var mainWindow: NSWindow?
   private var settingsWindow: NSWindow?
   private var settingsTabs: NSTabViewController?
-  private var lastCPU: [Double] = []
-  private var lastCPUText = "", lastNetworkText = "", lastRunsText = ""
+  private var lastSignature = ""
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     #if DEBUG
@@ -252,8 +299,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       tabs.canPropagateSelectedChildViewControllerTitle = false
       tabs.title = "GaugeMage Settings"
       for pane in Preferences.Pane.allCases {
-        let item = NSTabViewItem(
-          viewController: NSHostingController(rootView: Preferences(model: model, pane: pane)))
+        let host = NSHostingController(rootView: Preferences(model: model, pane: pane))
+        host.sizingOptions = .preferredContentSize
+        let item = NSTabViewItem(viewController: host)
         item.label = pane.rawValue
         item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: nil)
         tabs.addTabViewItem(item)
@@ -262,7 +310,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       w.title = "GaugeMage Settings"
       w.styleMask = [.titled, .closable]
       w.toolbarStyle = .preference
-      w.setContentSize(NSSize(width: 500, height: 420))
       w.isReleasedWhenClosed = false
       w.delegate = self
       w.center()
@@ -282,116 +329,114 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     if keys.isEmpty { keys = ["Overview"] }
     if keys != ordered {
       glance.close()
-      for item in status.values { NSStatusBar.system.removeStatusItem(item) }
-      status.removeAll()
       ordered = keys
-      lastCPUText = ""
-      lastNetworkText = ""
-      lastRunsText = ""
-      for key in keys.reversed() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.identifier = NSUserInterfaceItemIdentifier(key)
-        item.button?.target = self
-        item.button?.action = #selector(clicked(_:))
-        status[key] = item
-      }
     }
+    if statusItem == nil {
+      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+      item.autosaveName = "GaugeMage.readouts"
+      item.button?.target = self
+      item.button?.action = #selector(clicked(_:))
+      item.button?.imagePosition = .imageOnly
+      statusItem = item
+    }
+    guard let b = statusItem?.button else { return }
     let last = model.latest
-    for (key, item) in status {
-      guard let b = item.button else { continue }
-      var title = ""
-      var symbol: String?
-      switch key {
-      case "CPU":
-        title = last.map { String(format: "%.0f%%", $0.cpu) } ?? "…"
-        let points: [Double]
-        switch model.cpuMenuStyle {
-        case "Cores": points = last?.cores ?? []
-        case "History": points = model.history.suffix(20).map(\.cpu)
-        default:
-          let cores = last?.cores ?? []
-          points = ChipHardware.current.groups(for: cores.count).filter { !$0.ids.isEmpty }.map { bank in
-            bank.ids.reduce(0) { $0 + cores[$1] } / Double(bank.ids.count)
-          }
-        }
-        let label = (model.stale ? "· " : "") + title
-        if label + model.cpuMenuStyle != lastCPUText || points != lastCPU || b.image == nil {
-          lastCPUText = label + model.cpuMenuStyle
-          lastCPU = points
-          b.image = StatusReadout.cpu(
-            label, points: points, style: model.cpuMenuStyle,
-            coreCount: ProcessInfo.processInfo.processorCount)
-          b.imagePosition = .imageOnly
-        }
-      case "Network":
-        let down = StatusReadout.rate(last?.rx)
-        let up = StatusReadout.rate(last?.tx)
-        title = "↓ " + down + "\n↑ " + up
-        let transport = last?.networkSymbol
-        let signature = title + (transport ?? "") + (model.stale ? "·" : "")
-        if signature != lastNetworkText || b.image == nil {
-          lastNetworkText = signature
-          b.image = StatusReadout.network(down: down, up: up, symbol: transport, stale: model.stale)
-          b.imagePosition = .imageOnly
-        }
-      case "Runs":
-        let runs = last?.runs ?? []
-        let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }.count
-        let active = runs.filter { $0.state == "active" }.count
-        title = waiting > 0 ? "\(waiting) waiting" : "\(active)"
-        let name = waiting > 0 ? "hand.raised.fill" : "terminal"
-        if name != lastRunsText || b.image == nil {
-          lastRunsText = name
-          let image = NSImage(systemSymbolName: name, accessibilityDescription: "Agent runs")
-          if waiting > 0 {
-            b.image = image?.withSymbolConfiguration(.init(paletteColors: [.systemPurple]))
-            b.image?.isTemplate = false
-          } else {
-            b.image = image
-          }
-          b.imagePosition = .imageLeading
-        }
-      case "Memory":
-        title = bytes(last?.memory)
-        symbol = "memorychip"
-      case "Disk Space":
-        title = bytes(last?.diskFree)
-        symbol = "internaldrive"
-      case "Overview": symbol = "gauge.with.dots.needle.50percent"
+    let parts = keys.map { segment($0, last) }
+    let signature = (keys + parts.map(\.signature)).joined(separator: "|")
+    guard signature != lastSignature || b.image == nil else { return }
+    lastSignature = signature
+    let combined = StatusReadout.combined(parts.map(\.image))
+    b.image = combined.image
+    spans = zip(keys, combined.spans).map { ($0, $1) }
+    let words = parts.map(\.words).joined(separator: ", ")
+    b.toolTip = "GaugeMage · " + words + (model.stale ? " · awaiting fresh readings" : "")
+    b.setAccessibilityLabel("GaugeMage. " + words)
+  }
+
+  /// One readout: its image, the words for its tooltip and VoiceOver, and what makes it change.
+  private func segment(_ key: String, _ last: Reading?) -> (
+    image: NSImage, words: String, signature: String
+  ) {
+    let dot = model.stale ? "· " : ""
+    switch key {
+    case "CPU":
+      let title = last.map { String(format: "%.0f%%", $0.cpu) } ?? "…"
+      let points: [Double]
+      switch model.cpuMenuStyle {
+      case "Cores": points = last?.cores ?? []
+      case "History": points = model.history.suffix(20).map(\.cpu)
       default:
-        if let g = model.recipes.first(where: { $0.id == key }) {
-          title = g.recipe.title + " " + g.recipe.display(last.flatMap(g.recipe.value))
+        let cores = last?.cores ?? []
+        points = ChipHardware.current.groups(for: cores.count).filter { !$0.ids.isEmpty }.map { bank in
+          bank.ids.reduce(0) { $0 + cores[$1] } / Double(bank.ids.count)
         }
       }
-      if model.stale { title = "· " + title }
-      if let symbol, b.image == nil {
-        b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: key)
-        b.imagePosition = .imageLeading
+      return (
+        StatusReadout.cpu(
+          dot + title, points: points, style: model.cpuMenuStyle,
+          coreCount: ProcessInfo.processInfo.processorCount),
+        "CPU " + title,
+        dot + title + model.cpuMenuStyle + points.map { String(Int($0.rounded())) }.joined(separator: ",")
+      )
+    case "Network":
+      let down = StatusReadout.rate(last?.rx)
+      let up = StatusReadout.rate(last?.tx)
+      let transport = last?.networkSymbol
+      let route = last?.routeLabel.map { ", " + $0 } ?? ""
+      return (
+        StatusReadout.network(down: down, up: up, symbol: transport, stale: model.stale),
+        "Network ↓ " + down + " ↑ " + up + route, dot + down + up + (transport ?? "")
+      )
+    case "Runs":
+      let runs = last?.runs ?? []
+      let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }
+      let active = runs.filter { $0.state == "active" }.count
+      let title = waiting.isEmpty ? "\(active)" : "\(waiting.count) waiting"
+      // The hand means approval. A run that waits only for a reply gets the reply bubble.
+      let symbol =
+        waiting.isEmpty
+        ? "terminal" : waiting.contains { $0.state == "waiting" } ? "hand.raised.fill" : "text.bubble.fill"
+      return (
+        StatusReadout.symbolText(symbol, dot + title, tint: waiting.isEmpty ? nil : .systemPurple),
+        "Runs " + title, dot + symbol + title
+      )
+    case "Memory":
+      let title = bytes(last?.memory)
+      return (StatusReadout.symbolText("memorychip", dot + title), "Memory " + title, dot + title)
+    case "Disk Space":
+      let title = bytes(last?.diskFree)
+      return (
+        StatusReadout.symbolText("internaldrive", dot + title), "Disk " + title + " free", dot + title
+      )
+    case "Overview":
+      return (StatusReadout.symbolText("gauge.with.dots.needle.50percent", ""), "Overview", "overview")
+    default:
+      guard let g = model.recipes.first(where: { $0.id == key }) else {
+        return (StatusReadout.symbolText(nil, key), key, key)
       }
-      if key != "CPU", key != "Network", b.attributedTitle.string != title {
-        b.attributedTitle = NSAttributedString(
-          string: title,
-          attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)])
-      }
-      let links =
-        key == "Network"
-        ? last.map { reading in
-          [
-            reading.routeLabel.map { "Default route: " + $0 },
-            reading.links?.map {
-              $0.transport + " (" + $0.device + ") ↓ " + rate($0.down) + " ↑ " + rate($0.up)
-            }.joined(separator: "\n") ?? reading.networkLabel,
-          ].compactMap { $0 }.joined(separator: " · ")
-        } : nil
-      b.toolTip =
-        (["GaugeMage", key, links, model.stale ? "awaiting fresh readings" : nil] as [String?])
-        .compactMap { $0 }.joined(separator: " · ")
-      b.setAccessibilityLabel("GaugeMage " + key + " " + title + (links.map { " · " + $0 } ?? ""))
+      let title = g.recipe.title + " " + g.recipe.display(last.flatMap(g.recipe.value))
+      return (StatusReadout.symbolText(nil, dot + title), title, dot + title)
     }
   }
 
+  /// A click opens the tab of the readout under the pointer, with the panel hanging under it.
+  /// Without a pointer, such as from VoiceOver, it opens the first readout.
   @objc private func clicked(_ sender: NSStatusBarButton) {
-    glance.toggle(sender.identifier?.rawValue ?? "Overview", from: sender)
+    guard let first = spans.first else { return glance.toggle("Overview", from: sender) }
+    var hit = first
+    var segment: NSRect?
+    if let event = NSApp.currentEvent, event.window === sender.window, let cell = sender.cell {
+      let image = cell.imageRect(forBounds: sender.bounds)
+      let x = sender.convert(event.locationInWindow, from: nil).x - image.minX
+      func distance(_ r: ClosedRange<CGFloat>) -> CGFloat {
+        r.contains(x) ? 0 : min(abs(x - r.lowerBound), abs(x - r.upperBound))
+      }
+      hit = spans.min { distance($0.range) < distance($1.range) } ?? first
+      segment = NSRect(
+        x: image.minX + hit.range.lowerBound, y: sender.bounds.minY,
+        width: hit.range.upperBound - hit.range.lowerBound, height: sender.bounds.height)
+    }
+    glance.toggle(hit.key, from: sender, segment: segment)
   }
 }
 

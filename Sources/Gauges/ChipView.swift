@@ -72,6 +72,34 @@ extension CoreBank {
     return String(format: "%.2f GHz", mhz / 1000)
   }
   static let clockHelp = "Average clock while this cluster was active during the last sample."
+  func load(_ r: Reading) -> Double? {
+    let values = ids.compactMap { r.cores.indices.contains($0) ? r.cores[$0] : nil }
+    return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+  }
+}
+
+/// The sign that a reading is current. Views show it only while samples arrive.
+struct LiveMark: View {
+  let skin: InstrumentTheme
+  var body: some View {
+    HStack(spacing: 3) {
+      Circle().fill(skin.trace).frame(width: 6, height: 6)
+      Text("Live")
+    }.accessibilityElement(children: .combine)
+  }
+}
+
+/// The time span under a chart: how far back its left edge reaches, and now.
+struct SpanCaption: View {
+  let from: Date?, to: Date?, skin: InstrumentTheme
+  var body: some View {
+    let seconds = max(0, (to ?? Date()).timeIntervalSince(from ?? to ?? Date()))
+    HStack {
+      Text(seconds < 120 ? "−\(Int(seconds)) s" : "−\(Int(seconds / 60)) min")
+      Spacer()
+      Text("now")
+    }.font(.system(size: 9)).monospacedDigit().foregroundStyle(skin.muted)
+  }
 }
 
 struct ChipLayout {
@@ -96,7 +124,8 @@ struct GPUReadout: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Text("GPU").fontWeight(.semibold).foregroundStyle(skin.secondary)
+      // The same title style as the core banks, so the GPU never reads as dimmed.
+      Text("GPU").fontWeight(.semibold).foregroundStyle(skin.ink)
       if let cores = ChipHardware.current.gpuCores, cores > 0 {
         Text("\(cores) cores").foregroundStyle(skin.muted)
       }
@@ -189,25 +218,24 @@ struct ChipView: View {
     let layout = ChipLayout(chip.groups(for: reading.cores.count))
     VStack(alignment: .leading, spacing: mini ? 3 : 4) {
       HStack(spacing: 5) {
-        label(chip.name, size: mini ? 11 : 12)
-        Text(pct(reading.cpu)).bold().monospacedDigit().foregroundStyle(muted)
-        Spacer(minLength: 1)
+        // Close sits on the leading edge, like a panel's close button, away from Live.
         if let close {
           Button(action: close) { Image(systemName: "xmark.circle.fill") }
             .foregroundStyle(skin.muted).buttonStyle(.plain).keyboardShortcut(
               "w", modifiers: .command
             ).accessibilityLabel("Close chip meter").help("Close chip meter")
         }
+        label(chip.name, size: mini ? 11 : 12)
+        if !mini { Text("CPU").foregroundStyle(skin.muted) }
+        Text(pct(reading.cpu)).bold().monospacedDigit().foregroundStyle(muted)
+        Spacer(minLength: 1)
         if mini && selected {
           Image(systemName: "checkmark").accessibilityHidden(true)
         } else if !mini && !stale {
           if let seconds = minute.missingSeconds {
             Text("Resumed · \(seconds) s missing").foregroundStyle(skin.muted)
           }
-          HStack(spacing: 3) {
-            Circle().fill(skin.trace).frame(width: 6, height: 6)
-            Text("Live")
-          }
+          LiveMark(skin: skin)
         }
       }.font(.system(size: mini ? 10 : 11))
       Divider()
@@ -240,6 +268,8 @@ struct ChipView: View {
           if !mini { Text("\(row.bank.ids.count) cores").foregroundStyle(skin.muted) }
           Spacer(minLength: 1)
           if !mini {
+            Text(whole(row.bank.load(reading))).monospacedDigit().fontWeight(.semibold)
+              .foregroundStyle(muted).help("Average load across this cluster")
             Text(row.bank.clock(reading)).monospacedDigit().foregroundStyle(skin.muted)
               .help(row.bank.clock(reading) == "—" ? "Clock unavailable" : CoreBank.clockHelp)
           }
@@ -254,10 +284,12 @@ struct ChipView: View {
                   .foregroundStyle(skin.muted)
               }
               Spacer(minLength: 0)
+              // Idle cores step back, so the loaded ones stand out at a glance.
+              let idle = reading.cores[id] < 5
               Text(whole(reading.cores[id])).font(
-                .system(size: mini ? 10 : 12, weight: .semibold)
+                .system(size: mini ? 10 : 12, weight: idle ? .regular : .semibold)
               )
-              .monospacedDigit().foregroundStyle(muted)
+              .monospacedDigit().foregroundStyle(idle ? skin.muted : muted)
             }.padding(.horizontal, mini ? 1 : 3)
             strip(
               minute.slots.map { r in
@@ -269,7 +301,10 @@ struct ChipView: View {
       }
     }.accessibilityElement(children: .ignore)
       .accessibilityLabel(
-        ([row.bank.title, "\(row.bank.ids.count) cores", row.first ? row.bank.clock(reading) : ""]
+        ([
+          row.bank.title, "\(row.bank.ids.count) cores",
+          row.first ? "load " + whole(row.bank.load(reading)) + ", " + row.bank.clock(reading) : "",
+        ]
           + row.ids.map { "Core \($0), " + whole(reading.cores[$0]) }).joined(separator: ", "))
   }
   private func strip(_ values: [Double?], gpu: Bool = false) -> some View {

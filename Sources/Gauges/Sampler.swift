@@ -37,6 +37,15 @@ private func batteryLevel() -> Double? {
   return nil
 }
 
+/// Activity Monitor's memory pressure: 100 minus the kernel's memory status level.
+private func memoryPressurePercent() -> Double? {
+  var level: Int32 = 0
+  var size = MemoryLayout<Int32>.size
+  guard sysctlbyname("kern.memorystatus_level", &level, &size, nil, 0) == 0, (0...100).contains(level)
+  else { return nil }
+  return Double(100 - level)
+}
+
 final class Sampler {
   private let clocks = gm_clocks_open()
   deinit { gm_clocks_close(clocks) }
@@ -164,12 +173,36 @@ final class Sampler {
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
       defaultDevice: defaultDevice, clusterMHz: clusterMHz,
       traffic: flows, external: files.latest(), swapOutPagesPerSecond: swapRate,
+      pressurePercent: memoryPressurePercent(),
       runs: runReadings, diskCapacity: capacity, diskFree: free,
       diskRead: diskR,
       diskWrite: diskW,
       gpu: deviceStats("IOAccelerator", "PerformanceStatistics").compactMap {
         $0["Device Utilization %"] as? Double
       }.max(), battery: batteryLevel())
+  }
+}
+
+/// The process names the journal keeps CPU for: the 32 busiest, and every name a saved
+/// gauge watches. The live stream to the app keeps every name.
+final class JournalNames {
+  private var watched = Set<String>()
+  private var checked = Date.distantPast
+  func slim(_ all: [String: Double]) -> [String: Double] {
+    if Date().timeIntervalSince(checked) > 60 {
+      checked = Date()
+      let files =
+        (try? FileManager.default.contentsOfDirectory(
+          at: Paths.recipes, includingPropertiesForKeys: nil)) ?? []
+      watched = Set(
+        files.filter { $0.pathExtension == "json" }.compactMap {
+          try? JSONDecoder().decode(Recipe.self, from: Data(contentsOf: $0))
+        }.flatMap(\.processes))
+    }
+    var kept = [String: Double]()
+    for (name, load) in all.sorted(by: { $0.value > $1.value }).prefix(32) { kept[name] = load }
+    for name in watched { if let load = all[name] { kept[name] = load } }
+    return kept
   }
 }
 
@@ -195,6 +228,9 @@ func runSampler(parent: pid_t) throws {
     }
   }
   let status = JournalStatus()
+  let names = JournalNames()
+  /// The run details of the last full line queued for the journal.
+  var lastDetails: [RunReading]?
   var lastHour = -1
   var deadline = ProcessInfo.processInfo.systemUptime
   var pendingWake: (date: Date, delay: Double)?
@@ -222,10 +258,26 @@ func runSampler(parent: pid_t) throws {
         continue
       }
       let sampleDate = sample.date
+      let hour = Int(sampleDate.timeIntervalSince1970) / 3600
+      // The app gets the full sample. The journal line is slimmer: CPU for the names that
+      // matter, and run numbers alone while no run changed since the last full line. Each
+      // hour file starts with full runs, so a file reads back on its own.
+      var line = sample
+      line.processCPU = names.slim(sample.processCPU)
+      if let runs = sample.runs {
+        // Runs are sorted by state and CPU, so compare their details in pid order.
+        let details = runs.map(\.details).sorted { $0.pid < $1.pid }
+        if hour == lastHour && status.get() == nil && details == lastDetails {
+          line.runs = nil
+          line.runLoads = runs.map(\.load)
+        } else {
+          lastDetails = details
+        }
+      }
+      guard let journal = try? encoder.encode(line) else { continue }
       if slots.wait(timeout: .now()) == .success {
         writer.async {
           defer { slots.signal() }
-          let hour = Int(sampleDate.timeIntervalSince1970) / 3600
           let file = Paths.history.appendingPathComponent("\(hour).jsonl")
           if !FileManager.default.fileExists(atPath: file.path) {
             FileManager.default.createFile(
@@ -235,16 +287,19 @@ func runSampler(parent: pid_t) throws {
             let h = try FileHandle(forWritingTo: file)
             defer { try? h.close() }
             try h.seekToEnd()
-            try h.write(contentsOf: data + Data([10]))
+            try h.write(contentsOf: journal + Data([10]))
             status.set(nil)
           } catch { status.set("History writer failed: " + error.localizedDescription) }
         }
       } else {
+        // This line is lost, so the next one must carry full runs again.
+        lastDetails = nil
         status.set("History writer is behind. Some samples could not be saved.")
       }
-      if lastHour != Int(sampleDate.timeIntervalSince1970) / 3600 {
-        lastHour = Int(sampleDate.timeIntervalSince1970) / 3600
-        let cutoff = lastHour - 24
+      if lastHour != hour {
+        lastHour = hour
+        // The app shows 15 minutes, so the current and the previous hour are enough.
+        let cutoff = lastHour - 1
         writer.async {
           for url
             in (try? FileManager.default.contentsOfDirectory(

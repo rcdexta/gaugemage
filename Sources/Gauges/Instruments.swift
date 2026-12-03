@@ -54,16 +54,38 @@ struct FloatingInstrument: View {
             }.font(.caption)
           }
         case .network:
-          Text("↓ " + rate(r.rx) + "    ↑ " + rate(r.tx)).monospacedDigit()
+          HStack {
+            Text("↓ " + rate(r.rx) + "    ↑ " + rate(r.tx)).monospacedDigit()
+            Spacer()
+            if !model.stale { LiveMark(skin: skin).font(.system(size: 11)) }
+          }
           NetworkTrace(frames: model.history, selected: r.date, skin: skin, scrub: { _ in })
             .allowsHitTesting(false)
         case .gauge(let recipe):
-          Text(recipe.display(recipe.value(r))).font(skin.heading).monospacedDigit()
-          Trace(
-            frames: model.history, recipe: recipe, cursor: nil, color: skin.trace, skin: skin,
-            scrub: { _ in }
-          )
-          .frame(height: 52).allowsHitTesting(false)
+          HStack(alignment: .firstTextBaseline) {
+            Text(recipe.display(recipe.value(r))).font(skin.heading).monospacedDigit()
+            Spacer()
+            if !model.stale { LiveMark(skin: skin).font(.system(size: 11)) }
+          }
+          HStack(alignment: .top, spacing: 4) {
+            VStack(spacing: 2) {
+              Trace(
+                frames: model.history, recipe: recipe, cursor: nil, color: skin.trace, skin: skin,
+                scrub: { _ in }
+              )
+              .allowsHitTesting(false).frame(height: 52)
+              SpanCaption(from: model.history.first?.date, to: r.date, skin: skin)
+            }
+              // The top gridline's value, worked out the way Trace sets its ceiling.
+              VStack(alignment: .trailing) {
+                Text(
+                  recipe.display(
+                    recipe.sensor.percent
+                      ? 100 : max(1, model.history.compactMap(recipe.value).max() ?? 1)))
+                Spacer()
+                Text(recipe.display(0))
+              }.font(.caption2).foregroundStyle(skin.muted).frame(height: 52)
+          }
         }
       } else {
         Text("Waiting for recorder…")
