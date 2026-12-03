@@ -40,11 +40,10 @@ h2 { font-size:clamp(28px,3.2vw,48px); font-weight:650; line-height:1.06; letter
 .features p, .install p { margin:14px 0 0; max-width:58ch; color:#44524b; font-size:16px; }
 .detail { display:grid; place-items:center; background:#dfe6dc; padding:clamp(15px,3vw,44px); border-radius:11px; cursor:zoom-in; }
 .detail img { width:100%; max-width:610px; height:auto; display:block; border-radius:6px; box-shadow:0 5px 16px #273f342b; }
-.ideas { background:#263830; }
 @media(min-width:781px) {
-  .features section:nth-child(2) { grid-template-columns:minmax(0,1.65fr) minmax(230px,.8fr); }
-  .features section:nth-child(2) .detail { grid-column:1; grid-row:1; }
-  .features section:nth-child(2) > div { grid-column:2; }
+  .features section:nth-child(even) { grid-template-columns:minmax(0,1.65fr) minmax(230px,.8fr); }
+  .features section:nth-child(even) .detail { grid-column:1; grid-row:1; }
+  .features section:nth-child(even) > div { grid-column:2; }
 }
 dialog { border:1px solid #ffffff38; border-radius:14px; padding:0; width:max-content; max-width:94vw; max-height:94dvh; background:#232725; color:white; box-shadow:0 20px 72px #0006; }
 dialog:not([open]) { display:none; }

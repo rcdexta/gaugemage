@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f6f3">
-  <meta name="description" content="GaugeMage is a native Apple silicon menu bar monitor. Float a per-core chip meter, replay the last minute of system activity, or make a gauge of your own.">
+  <meta name="description" content="GaugeMage is a native Apple silicon menu bar monitor. See which apps and Claude Code or Codex runs are using your Mac, and look back at a slowdown.">
   <title>GaugeMage for Mac</title>
   <link rel="icon" href="media/gauge.png">
   <link rel="stylesheet" href="style.css">
@@ -13,53 +13,66 @@
 <body>
   <header>
     <a class="brand" href="#top"><img src="media/gauge.png" alt="" width="40" height="40">GaugeMage</a>
-    <nav aria-label="Page navigation"><a href="#instruments">Instruments</a><a href="#install">Installation</a><a class="source" href="GaugeMage-source.zip" download>Source ↓</a></nav>
+    <nav aria-label="Page navigation"><a href="#runs">Agent runs</a><a href="#history">History</a><a href="#install">Installation</a><a class="source" href="GaugeMage-source.zip" download>Source ↓</a></nav>
     <a class="download" href="GaugeMage.dmg" download>Download for Mac <span aria-hidden="true">↓</span></a>
   </header>
   <main id="top">
     <section class="desktop" aria-labelledby="title">
       <div class="hero-copy">
         <h1 id="title">What’s keeping your Mac busy?</h1>
-        <p>Click a reading in your menu bar to see which processes are using CPU, which links are carrying traffic, and what changed in the last minute.</p>
+        <p>Click a reading in your menu bar to see which apps and agent runs are using the CPU, memory, network and disk. Open the window to look back at a slowdown.</p>
         <small>Apple silicon · macOS 14+<br><a href="#install">Unnotarized preview</a></small>
       </div>
       <figure class="meter">
         <div class="scene">
-          <div class="menubar" aria-hidden="true"><span>GaugeMage</span><img src="media/menubar.webp" alt="" width="173" height="24"></div>
-          <a id="meter-link" href="media/phosphor-inspector.webp" aria-label="Open full-size Phosphor Network inspector"><img id="meter" src="media/phosphor-inspector.webp" alt="Phosphor Network inspector showing throughput, active links, and traffic by process." width="1094" height="1224"></a>
+          <div class="menubar" aria-hidden="true"><span>GaugeMage</span><img src="media/menubar.webp" alt="" width="131" height="20"></div>
+          <a id="meter-link" href="media/panel-cpu-light.webp" aria-label="Open full-size CPU panel"><img id="meter" src="media/panel-cpu-light.webp" alt="CPU panel with a heat map of every core, cluster clock speeds, and the busiest apps and agent runs." width="680" height="1106"></a>
         </div>
         <figcaption>
             <select id="surface" aria-label="App view to preview">
-              <option value="inspector">Network inspector</option>
-              <option value="settings">Settings</option>
+              <option value="panel-cpu">CPU panel</option>
+              <option value="panel-runs">Agent runs panel</option>
+              <option value="panel-network">Network panel</option>
+              <option value="window">Window</option>
               <option value="chip">Chip meter</option>
+              <option value="settings">Settings</option>
             </select>
-            <fieldset aria-label="Preview an instrument theme"><legend>Instrument theme</legend>
-            <label><input type="radio" name="theme" value="phosphor" checked><span>Phosphor</span></label><label><input type="radio" name="theme" value="cobalt"><span>Cobalt</span></label><label><input type="radio" name="theme" value="ember"><span>Ember</span></label><label><input type="radio" name="theme" value="graphite"><span>Graphite</span></label>
+            <fieldset aria-label="Preview the appearance"><legend>Appearance</legend>
+            <label><input type="radio" name="look" value="light" checked><span>Light</span></label><label><input type="radio" name="look" value="dark"><span>Dark</span></label>
           </fieldset></figcaption>
       </figure>
     </section>
-    <div id="instruments" class="features">
-      <section>
-        <div><h2>What happened a minute ago?</h2>
-        <p>Drag the timeline back to a slowdown. Compare CPU load, swap-outs, disk activity, and the busiest processes at that moment. A blank interval marks a missing reading.</p></div>
-        <a class="detail replay" href="media/minute.webp" aria-label="Open full-size one-minute timeline"><img src="media/minute.webp" width="1016" height="434" alt="The native history inspector aligns seven signals and the top CPU processes at the selected time." loading="lazy"></a>
+    <div class="features">
+      <section id="runs">
+        <div><h2>Which agent run is using your Mac?</h2>
+        <p>GaugeMage finds your Claude Code and Codex runs and adds up the CPU and memory of each run’s whole process tree. Purple marks a run that waits for your approval or your reply. GaugeMage reads session metadata only, never your prompts or replies.</p></div>
+        <a class="detail" href="media/runs.webp" aria-label="Open full-size agent runs"><img src="media/runs.webp" width="1920" height="1280" alt="The Runs pane of the GaugeMage window: a CPU lane for each agent run, two waiting runs in purple, and a table of runs with CPU, memory and process counts." loading="lazy"></a>
       </section>
-      <section>
-        <div><h2>Wish for a widget.</h2>
-        <p>Type “track upload bandwidth.” Pick a suggestion to add its chart to the current pane. Remove it whenever you like. For a custom gauge, GaugeMage can use your signed-in Codex or Claude Code client.</p></div>
-        <a class="detail ideas" href="media/wishes.webp" aria-label="Open full-size widget suggestions"><img src="media/wishes.webp" width="1086" height="334" alt="The Network inspector suggests download, upload, process CPU, and disk gauges in its native wish field." loading="lazy"></a>
+      <section id="history">
+        <div><h2>What happened a minute ago?</h2>
+        <p>Drag the timeline back to a slowdown. Every core, cluster, the GPU and the process table move to that moment, and each process names the agent run that owns it. A gap marks a missing reading.</p></div>
+        <a class="detail" href="media/minute.webp" aria-label="Open full-size timeline"><img src="media/minute.webp" width="1920" height="1280" alt="The window’s CPU pane at 12:23:11: every core, each cluster, total CPU and the GPU on one time axis, above the processes at that moment." loading="lazy"></a>
+      </section>
+      <section id="styles">
+        <div><h2>Read the CPU your way.</h2>
+        <p>Each panel tab offers graph styles. For the CPU, pick a heat map of every core, live core bars, cluster history, or user and system time. The window shows every style at once.</p></div>
+        <a class="detail" href="media/cpu-styles.webp" aria-label="Open full-size CPU graph styles"><img src="media/cpu-styles.webp" width="1384" height="672" alt="Four CPU graph styles from the panel: a heat map of every core, core bars, cluster history, and user and system time." loading="lazy"></a>
+      </section>
+      <section id="gauges">
+        <div><h2>Make a gauge of your own.</h2>
+        <p>Click New Gauge in the window, then pick an idea or describe what you want to see. GaugeMage can draft a gauge with your signed-in Codex or Claude Code tool, and it sends only your description.</p></div>
+        <a class="detail" href="media/gauges.webp" aria-label="Open full-size New Gauge sheet"><img src="media/gauges.webp" width="1040" height="560" alt="The New Gauge sheet suggests gauges for download speed, upload bandwidth, WebContent CPU, compiler jobs, disk writes and swap." loading="lazy"></a>
       </section>
     </div>
     <section class="install" id="install">
-      <div><h2>Install GaugeMage</h2><p>Open the disk image, drag GaugeMage into Applications, then launch it. CPU and Network appear in your menu bar.</p>
+      <div><h2>Install GaugeMage</h2><p>Open the disk image, drag GaugeMage into Applications, then launch it. Its CPU and Network readouts appear together in your menu bar.</p>
         <p class="notice">This is a locally signed preview. It has not been notarized by Apple. macOS may block the first launch. <a href="https://support.apple.com/en-us/102445">About Mac app security</a></p></div>
       <div class="install-links"><a class="download" href="GaugeMage.dmg" download>Download .dmg <span aria-hidden="true">↓</span></a><a href="GaugeMage-source.zip" download>Download source</a></div>
     </section>
   </main>
   <dialog aria-labelledby="preview-title">
     <div class="preview-bar"><span id="preview-title"></span><button type="button" autofocus>Close</button></div>
-    <img id="preview-image" src="media/phosphor.webp" alt="">
+    <img id="preview-image" src="media/panel-cpu-light.webp" alt="">
   </dialog>
   <footer><span>GaugeMage for Apple silicon</span><a href="https://unsplash.com/photos/ESkw2ayO2As">Desktop photograph by Luca Bravo</a></footer>
 </body>
