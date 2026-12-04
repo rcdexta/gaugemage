@@ -2,15 +2,17 @@ const meter = document.getElementById("meter");
 const fullSize = document.getElementById("meter-link");
 const surface = document.getElementById("surface");
 function updateMeter() {
-  const selected = document.querySelector('input[name="theme"]:checked');
-  const title = selected.nextElementSibling.textContent + " " + surface.selectedOptions[0].text;
-  const suffix = surface.value === "chip" ? "" : "-" + surface.value;
-  const image = "media/" + selected.value + suffix + ".webp";
+  const look = document.querySelector('input[name="look"]:checked');
+  const title = surface.selectedOptions[0].text + ", " + look.nextElementSibling.textContent;
+  const image = "media/" + surface.value + "-" + look.value + ".webp";
   meter.src = image;
   meter.alt = title + ". " + {
-    inspector: "Network throughput, active links, and traffic by process.",
-    settings: "Appearance controls, four theme tiles, and a chip meter preview.",
-    chip: "Per-core CPU activity and GPU load on an M4 Max."
+    "panel-cpu": "Two runs waiting for you, a tile for every core with its last minute, cluster clock speeds, and the busiest apps and agent runs.",
+    "panel-runs": "Claude Code and Codex runs with their CPU and memory, two of them waiting for you.",
+    "panel-network": "Throughput, active links, and traffic by process and agent run.",
+    window: "Every core, each cluster, total CPU and the GPU on one time axis, above the process table.",
+    chip: "Per-core CPU activity and GPU load on an M4 Max, in a floating window.",
+    settings: "Appearance and accent color."
   }[surface.value];
   fullSize.href = image;
   fullSize.dataset.title = title;
