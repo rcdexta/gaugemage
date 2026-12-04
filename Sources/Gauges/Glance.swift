@@ -168,12 +168,13 @@ struct GlanceView: View {
           .font(.caption).foregroundStyle(InstrumentTheme.warning).padding(.horizontal, 14).padding(
             .top, 10)
         }
-        content(r).padding(.horizontal, 14).padding(.vertical, 10)
+        // A run that waits for you is the most urgent thing, so it comes before the reading.
+        // The Runs tab lists waiting runs first already.
         let waiting = (r.runs ?? []).filter { $0.state == "waiting" || $0.state == "input" }
         if current != "Runs", !waiting.isEmpty {
-          Separator()
-          runSummary(waiting)
+          waitingBanner(waiting).padding(.horizontal, 10).padding(.top, 10)
         }
+        content(r).padding(.horizontal, 14).padding(.vertical, 10)
       } else {
         Text("Waiting for the recorder…").foregroundStyle(.secondary).padding(14)
       }
@@ -216,7 +217,10 @@ struct GlanceView: View {
             ForEach(banks.filter { $0.channel != nil }, id: \.title) { bank in
               Stat(
                 bank.title, (bank.load(r).map { String(format: "%.0f%%", $0) } ?? "—") + " · " + bank.clock(r)
-              ).help("Average load, and " + CoreBank.clockHelp.prefix(1).lowercased() + CoreBank.clockHelp.dropFirst())
+              )
+              // At full load three of these fill the row, so they shrink a little rather than wrap.
+              .lineLimit(1).minimumScaleFactor(0.8)
+              .help("Average load, and " + CoreBank.clockHelp.prefix(1).lowercased() + CoreBank.clockHelp.dropFirst())
             }
           }
           // The busiest core, then the GPU, its own chip, set apart by a rule.
@@ -291,48 +295,7 @@ struct GlanceView: View {
           Stat("Peak ↓", rate(recent.compactMap(\.rx).max())).help("Highest in the last 15 minutes")
           Stat("Peak ↑", rate(recent.compactMap(\.tx).max())).help("Highest in the last 15 minutes")
         }
-        // The Links and Processes graphs already list these rows.
-        ForEach(style == "Links" ? [] : r.links ?? []) { link in
-          HStack {
-            Text(link.transport + " (" + link.device + ")")
-            Spacer()
-            Text("↓ " + rate(link.down) + "  ↑ " + rate(link.up)).monospacedDigit().foregroundStyle(
-              .secondary)
-          }.font(.callout)
-        }
-        if style != "Processes", let sample = r.traffic, !sample.rows.isEmpty {
-          let shown = Array(sample.rows.prefix(5))
-          SectionTitle("Processes at " + timeFormat.string(from: sample.date))
-          ForEach(shown) { row in
-            HStack(spacing: 6) {
-              let label = processLabel(trafficName(row.name).name, run: row.run, runs: r.runs ?? [])
-              // Names give way before rates, so a rate never wraps.
-              Text(label).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-              // Agent processes carry their project, so sessions of one agent stay apart.
-              if let run = (r.runs ?? []).first(where: { $0.pid == row.run }), run.project != label {
-                Text(run.project).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-              }
-              Spacer()
-              rates(row.down, row.up)
-            }.font(.callout)
-          }
-          // Against the total recorded when the processes were measured, so both sides match.
-          let then = model.history.last { $0.date <= sample.date } ?? r
-          HStack {
-            Text("Everything else").foregroundStyle(.secondary)
-            Spacer()
-            rates(
-              max(0, (then.rx ?? 0) - shown.reduce(0) { $0 + $1.down }),
-              max(0, (then.tx ?? 0) - shown.reduce(0) { $0 + $1.up }))
-          }.font(.callout)
-            .help("Traffic of unlisted processes and the system when the processes were measured")
-          // That moment's own total, so the list adds up on screen.
-          HStack {
-            Text("Total")
-            Spacer()
-            rates(then.rx ?? 0, then.tx ?? 0)
-          }.font(.callout.weight(.medium))
-        }
+        trafficLists(r, style)
       }
     case "Disk Space":
       VStack(alignment: .leading, spacing: 8) {
@@ -416,12 +379,69 @@ struct GlanceView: View {
       .padding(.leading, leading).padding(.top, -5)
   }
 
+  /// The Network tab's link rows and process rows, under Down and Up headings.
+  @ViewBuilder private func trafficLists(_ r: Reading, _ style: String) -> some View {
+    // The Links and Processes graphs already list these rows.
+    let links: [LinkReading] = style == "Links" ? [] : r.links ?? []
+    if !links.isEmpty { rateHeading("Links") }
+    ForEach(links) { link in
+      HStack {
+        Text(link.transport + " (" + link.device + ")")
+        Spacer()
+        rates(link.down, link.up)
+      }.font(.callout)
+    }
+    if style != "Processes", let sample = r.traffic, !sample.rows.isEmpty {
+      let shown = Array(sample.rows.prefix(5))
+      rateHeading("Processes at " + timeFormat.string(from: sample.date))
+      ForEach(shown) { row in
+        HStack(spacing: 6) {
+          let label = processLabel(trafficName(row.name).name, run: row.run, runs: r.runs ?? [])
+          // Names give way before rates, so a rate never wraps.
+          Text(label).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+          // Agent processes carry their project, so sessions of one agent stay apart.
+          if let run = (r.runs ?? []).first(where: { $0.pid == row.run }), run.project != label {
+            Text(run.project).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          }
+          Spacer()
+          rates(row.down, row.up)
+        }.font(.callout)
+      }
+      // Against the total recorded when the processes were measured, so both sides match.
+      let then = model.history.last { $0.date <= sample.date } ?? r
+      HStack {
+        Text("Everything else").foregroundStyle(.secondary)
+        Spacer()
+        rates(
+          max(0, (then.rx ?? 0) - shown.reduce(0) { $0 + $1.down }),
+          max(0, (then.tx ?? 0) - shown.reduce(0) { $0 + $1.up }))
+      }.font(.callout)
+        .help("Traffic of unlisted processes and the system when the processes were measured")
+      // That moment's own total, so the list adds up on screen.
+      HStack {
+        Text("Total")
+        Spacer()
+        rates(then.rx ?? 0, then.tx ?? 0)
+      }.font(.callout.weight(.medium))
+    }
+  }
+
   /// Download and upload in two right-aligned columns, so rows compare at a glance.
-  private func rates(_ down: Double, _ up: Double) -> some View {
+  private func rates(_ down: Double?, _ up: Double?) -> some View {
     HStack(spacing: 8) {
-      Text("↓ " + rate(down)).frame(width: 82, alignment: .trailing)
-      Text("↑ " + rate(up)).frame(width: 74, alignment: .trailing)
+      Text(rate(down)).frame(width: 82, alignment: .trailing)
+      Text(rate(up)).frame(width: 74, alignment: .trailing)
     }.monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
+  }
+
+  /// A list heading with Down and Up over the rate columns, so the rows need no arrows.
+  private func rateHeading(_ title: String) -> some View {
+    HStack(spacing: 8) {
+      Text(title)
+      Spacer()
+      Text("Down").frame(width: 82, alignment: .trailing)
+      Text("Up").frame(width: 74, alignment: .trailing)
+    }.font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
   }
 
   /// The scale of each half of a mirrored chart, at the oldest edge so the newest samples stay clear.
@@ -469,7 +489,7 @@ struct GlanceView: View {
     let height = heat + 38
     switch model.panelStyle("CPU") {
     case "Cores":
-      CoreBars(reading: r, banks: banks, skin: skin).frame(height: height + 14)
+      CoreTiles(frames: model.history, reading: r, banks: banks, skin: skin).frame(height: height + 14)
     case "Clusters":
       rowsGraph(
         banks.map { bank in
@@ -655,16 +675,23 @@ struct GlanceView: View {
 
   /// Every category stays in view with its live value, so the panel switches without the window.
   private func tabs(_ r: Reading) -> some View {
-    HStack(spacing: 2) {
+    TabRow(spacing: 2) {
       ForEach(Model.builtInSignals, id: \.self) { signal in
         let value = tabValue(signal, r)
         GlanceTab(
-          title: signal == "Disk Space" ? "Disk" : signal, value: value.text, symbol: value.symbol,
-          tint: value.tint, selected: current == signal
+          title: signal == "Disk Space" ? "Disk" : signal, value: value.text,
+          widest: Self.widestTabValue[signal] ?? "", symbol: value.symbol, tint: value.tint,
+          selected: current == signal
         ) { picked = signal }
       }
     }
   }
+
+  /// The widest value each tab can show, so its width holds still as the numbers change.
+  private static let widestTabValue = [
+    "Runs": "99", "CPU": "100%", "Memory": "99.9 GB", "Network": "↓ 99.9 MB/s",
+    "Disk Space": "99.9 GB free",
+  ]
 
   private func tabValue(_ signal: String, _ r: Reading) -> (
     text: String, symbol: String?, tint: Color?
@@ -797,21 +824,28 @@ struct GlanceView: View {
     }
   }
 
-  private func runSummary(_ waiting: [RunReading]) -> some View {
-    Button {
-      open("Runs")
-    } label: {
-      HStack(spacing: 7) {
-        RunGlyph(state: waiting[0].state, accent: skin.trace)
-        Text(
-          waiting.count == 1
-            ? waiting[0].agent + " in " + waiting[0].project + " is waiting"
-            : "\(waiting.count) runs are waiting for you"
-        ).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
-        Spacer()
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-      }.font(.callout).padding(.horizontal, 14).padding(.vertical, 8).contentShape(Rectangle())
-    }.buttonStyle(.plain)
+  /// The runs that wait for you, on a light purple band with Open, above every tab's reading.
+  private func waitingBanner(_ waiting: [RunReading]) -> some View {
+    let approvals = waiting.filter { $0.state == "waiting" }.count
+    let replies = waiting.count - approvals
+    let one = waiting.count == 1 ? waiting[0] : nil
+    let detail =
+      one.map { RunRow(run: $0, ended: nil).status }
+      ?? (approvals > 0 && replies > 0
+        ? "\(approvals) for approval · \(replies) for a reply"
+        : approvals > 0 ? "Waiting for your approval" : "Waiting for your reply")
+    return HStack(spacing: 8) {
+      RunGlyph(state: approvals > 0 ? "waiting" : "input", accent: skin.trace)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(one.map { $0.agent + " in " + $0.project } ?? "\(waiting.count) runs are waiting for you")
+          .fontWeight(.medium).lineLimit(1)
+        Text(detail).font(.caption).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
+      }
+      Spacer(minLength: 4)
+      Button("Open") { open("Runs") }.controlSize(.small).help("Show the runs in the window")
+    }
+    .padding(.horizontal, 8).padding(.vertical, 7)
+    .background(InstrumentTheme.waiting.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
   }
 }
 
@@ -887,9 +921,37 @@ struct RunGlyph: View {
   }
 }
 
+/// Tabs that each take their own width plus an equal share of the room left, so a long value
+/// such as "18.3 GB free" never shrinks to fit a slot the size of "28".
+private struct TabRow: Layout {
+  var spacing: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let natural = sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(0, sizes.count - 1))
+    return CGSize(width: proposal.width ?? natural, height: sizes.map(\.height).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+    let room = bounds.width - spacing * CGFloat(max(0, ideal.count - 1))
+    let extra = room - ideal.reduce(0, +)
+    // Short of room, every tab gets an equal width, and its value shrinks to fit.
+    let widths = ideal.map { extra >= 0 ? $0 + extra / CGFloat(ideal.count) : room / CGFloat(ideal.count) }
+    var x = bounds.minX
+    for (subview, width) in zip(subviews, widths) {
+      subview.place(
+        at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+      x += width + spacing
+    }
+  }
+}
+
 /// A category tab: its name over its live value. The picked tab sits on a quiet fill.
 private struct GlanceTab: View {
   let title: String, value: String
+  /// The widest value this tab can show. It sets the tab's width, so the tab holds still.
+  let widest: String
   let symbol: String?, tint: Color?
   let selected: Bool
   let action: () -> Void
@@ -899,14 +961,17 @@ private struct GlanceTab: View {
       VStack(spacing: 1) {
         Text(title).font(.system(size: 11, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
-        HStack(spacing: 2) {
-          if let symbol { Image(systemName: symbol).imageScale(.small) }
-          Text(value).monospacedDigit()
+        ZStack {
+          Text(widest).monospacedDigit().hidden()
+          HStack(spacing: 2) {
+            if let symbol { Image(systemName: symbol).imageScale(.small) }
+            Text(value).monospacedDigit()
+          }
         }
         .font(.system(size: 12, weight: .medium)).foregroundStyle(tint ?? .primary)
         .lineLimit(1).minimumScaleFactor(0.75)
       }
-      .frame(maxWidth: .infinity).padding(.vertical, 4)
+      .padding(.horizontal, 4).frame(maxWidth: .infinity).padding(.vertical, 4)
       .background(
         Color.primary.opacity(selected ? 0.1 : hover ? 0.05 : 0),
         in: RoundedRectangle(cornerRadius: 6)

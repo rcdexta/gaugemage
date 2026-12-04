@@ -6,7 +6,7 @@ enum GraphStyle {
   static let options: [String: [(tag: String, title: String)]] = [
     "Runs": [("List", "List"), ("Timeline", "Timeline")],
     "CPU": [
-      ("Heat", "Heat map"), ("Cores", "Cores"), ("Clusters", "Clusters"), ("Split", "User & System"),
+      ("Cores", "Cores"), ("Heat", "Heat map"), ("Clusters", "Clusters"), ("Split", "User & System"),
     ],
     "Memory": [
       ("Used", "Used"), ("Pressure", "Pressure"), ("Composition", "Composition"), ("Swap", "Swap"),
@@ -58,11 +58,13 @@ struct HeatGroup {
   static func banks(_ cores: Int) -> [HeatGroup] {
     let banks = ChipHardware.current.groups(for: cores)
     guard banks.count > 1 else { return [] }
-    return banks.map { bank in
-      let words = bank.title.split(separator: " ")
-      let number = words.count > 1 && Int(words[1]) != nil ? String(words[1]) : ""
-      return HeatGroup(label: String(words.first?.prefix(1) ?? "") + number, ids: bank.ids)
-    }
+    return banks.map { HeatGroup(label: label($0.title), ids: $0.ids) }
+  }
+  /// A bank's short label: the first letter of its kind and its number, such as E or P1.
+  static func label(_ title: String) -> String {
+    let words = title.split(separator: " ")
+    let number = words.count > 1 && Int(words[1]) != nil ? String(words[1]) : ""
+    return String(words.first?.prefix(1) ?? "") + number
   }
 }
 
@@ -177,6 +179,70 @@ struct CoreBars: View {
         + banks.map { bank in
           bank.title + " " + (bank.load(reading).map { String(format: "%.0f%%", $0) } ?? "—")
         }.joined(separator: ", "))
+  }
+}
+
+/// Every core as a small tile with its number, its load now and its last minute, in one row per
+/// cluster, like the chip meter at panel size. Each strip runs from 0 to 100%.
+struct CoreTiles: View {
+  let frames: [Reading], reading: Reading, banks: [CoreBank], skin: InstrumentTheme
+  private let gap: CGFloat = 4, caption: CGFloat = 12
+
+  var body: some View {
+    let rows = ChipLayout(banks).rows
+    let minute = ChipMinute(frames: frames, end: reading.date)
+    let label: CGFloat = banks.count > 1 ? 18 : 0
+    GeometryReader { geo in
+      let count = CGFloat(max(1, rows.count))
+      let height = min(30, (geo.size.height - caption - gap * count) / count)
+      let width = (geo.size.width - label - gap * 6) / 6
+      VStack(alignment: .leading, spacing: gap) {
+        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+          HStack(spacing: gap) {
+            if label > 0 {
+              Text(row.first ? HeatGroup.label(row.bank.title) : "")
+                .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(width: label, alignment: .leading)
+            }
+            ForEach(row.ids, id: \.self) { id in
+              tile(id, minute).frame(width: width, height: height)
+            }
+          }
+        }
+        HStack {
+          Text("−60 s")
+          Spacer()
+          Text("Each core 0–100%")
+          Spacer()
+          Text("now")
+        }.font(.system(size: 9)).foregroundStyle(skin.muted).padding(.leading, label > 0 ? label + gap : 0)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      "Load per core. "
+        + reading.cores.indices.map { String(format: "Core %02d %.0f%%", $0, reading.cores[$0]) }
+        .joined(separator: ", "))
+  }
+
+  private func tile(_ id: Int, _ minute: ChipMinute) -> some View {
+    let load = reading.cores.indices.contains(id) ? reading.cores[id] : 0
+    // Idle cores step back, so the loaded ones stand out at a glance.
+    let idle = load < 5
+    return VStack(spacing: 1) {
+      HStack(spacing: 0) {
+        Text(String(format: "%02d", id)).font(.system(size: 8)).foregroundStyle(skin.muted)
+        Spacer(minLength: 1)
+        Text(String(format: "%.0f%%", load)).font(.system(size: 10, weight: idle ? .regular : .semibold))
+          .foregroundStyle(idle ? skin.muted : skin.ink)
+      }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 3)
+      ChipStrip(
+        values: minute.slots.map { r in r.flatMap { $0.cores.indices.contains(id) ? $0.cores[id] : nil } },
+        skin: skin, gpu: false)
+    }
+    .padding(.top, 2)
+    .background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+    .help(String(format: "Core %02d · %.0f%% now", id, load))
   }
 }
 

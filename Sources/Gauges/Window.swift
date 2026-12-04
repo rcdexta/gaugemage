@@ -417,7 +417,11 @@ struct MainWindow: View {
       HStack(alignment: .top, spacing: 22) {
         // User, System and GPU have their own tracks above, so the bar keeps what they don't show.
         // The glance panel's Everything else row: load the process table does not explain.
-        Stat("Unlisted", pct(max(0, r.cpu - r.processes.reduce(0) { $0 + $1.cpu })))
+        // The table's sum against the whole Mac, so the rows visibly add up to the total.
+        let listed = r.processes.reduce(0) { $0 + $1.cpu }
+        Stat("Listed", pct(listed) + " of " + pct(r.cpu))
+          .help("CPU of the processes in the table, of the whole Mac's CPU")
+        Stat("Unlisted", pct(max(0, r.cpu - listed)))
           .help("CPU of processes not in the table, including ones that started and ended between samples")
         // The glance panel's Cores graph. It follows the cursor like the table.
         // Cluster clocks sit on the cluster tracks above, so they are not repeated here.

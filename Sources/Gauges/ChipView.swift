@@ -119,23 +119,6 @@ struct ChipLayout {
   }
 }
 
-struct GPUReadout: View {
-  let load: Double?, skin: InstrumentTheme
-
-  var body: some View {
-    HStack(spacing: 6) {
-      // The same title style as the core banks, so the GPU never reads as dimmed.
-      Text("GPU").fontWeight(.semibold).foregroundStyle(skin.ink)
-      if let cores = ChipHardware.current.gpuCores, cores > 0 {
-        Text("\(cores) cores").foregroundStyle(skin.muted)
-      }
-      Spacer()
-      Text(load == nil ? "Load unavailable" : "Overall load").foregroundStyle(skin.muted)
-      if let load { Text(pct(load)).monospacedDigit().fontWeight(.semibold) }
-    }.foregroundStyle(skin.ink).accessibilityElement(children: .combine)
-  }
-}
-
 struct ChipMinute {
   let slots: [Reading?]
   let missingSeconds: Int?
@@ -217,7 +200,7 @@ struct ChipView: View {
     let minute = ChipMinute(frames: frames, end: end ?? reading.date)
     let layout = ChipLayout(chip.groups(for: reading.cores.count))
     VStack(alignment: .leading, spacing: mini ? 3 : 4) {
-      HStack(spacing: 5) {
+      HStack(alignment: .firstTextBaseline, spacing: 5) {
         // Close sits on the leading edge, like a panel's close button, away from Live.
         if let close {
           Button(action: close) { Image(systemName: "xmark.circle.fill") }
@@ -227,7 +210,9 @@ struct ChipView: View {
         }
         label(chip.name, size: mini ? 11 : 12)
         if !mini { Text("CPU").foregroundStyle(skin.muted) }
-        Text(pct(reading.cpu)).bold().monospacedDigit().foregroundStyle(muted)
+        // The whole chip's load is the biggest number, above every core's.
+        Text(pct(reading.cpu)).font(.system(size: mini ? 10 : 17, weight: .bold)).monospacedDigit()
+          .foregroundStyle(muted)
         Spacer(minLength: 1)
         if mini && selected {
           Image(systemName: "checkmark").accessibilityHidden(true)
@@ -245,16 +230,36 @@ struct ChipView: View {
         bankRow(row, minute)
       }
       if !mini {
-        VStack(spacing: 3) {
-          GPUReadout(load: reading.gpu, skin: skin)
-          strip(minute.slots.map { $0?.gpu }, gpu: true)
-            .accessibilityLabel("GPU load history")
-          HStack {
-            Text("−60 s")
-            Spacer()
-            Text("now")
-          }.font(.system(size: 9)).foregroundStyle(skin.muted)
-        }.padding(4).background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+        // The GPU is a bank like the CPU's: the same title row, and its strip in one wide tile.
+        Divider()
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(spacing: 3) {
+            label("GPU", size: 10.5)
+            if let cores = chip.gpuCores, cores > 0 {
+              Text("\(cores) cores").foregroundStyle(skin.muted)
+            }
+            Spacer(minLength: 1)
+            if let gpu = reading.gpu {
+              Text(whole(gpu)).monospacedDigit().fontWeight(.semibold).foregroundStyle(muted)
+                .help("Overall GPU load")
+            } else {
+              Text("Load unavailable").foregroundStyle(skin.muted)
+            }
+          }
+          strip(minute.slots.map { $0?.gpu }, gpu: true).padding(.top, 3)
+            .background(skin.well, in: RoundedRectangle(cornerRadius: skin.radius))
+        }.accessibilityElement(children: .ignore)
+          .accessibilityLabel(
+            "GPU" + (chip.gpuCores.map { ", \($0) cores" } ?? "") + ", load "
+              + (reading.gpu.map(whole) ?? "unavailable"))
+        // One caption for every strip above, so each reads on the same scale.
+        HStack {
+          Text("−60 s")
+          Spacer()
+          Text("Every strip 0–100%")
+          Spacer()
+          Text("now")
+        }.font(.system(size: 9)).foregroundStyle(skin.muted)
       }
     }.font(.system(size: 10)).foregroundStyle(skin.ink)
       .frame(width: 6 * cw + 5 * gap, alignment: .leading)

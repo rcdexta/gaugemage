@@ -35,15 +35,8 @@ struct Preferences: View {
         }
       case .menuBar:
         Section {
-          ForEach(Model.builtInSignals + model.recipes.map(\.id), id: \.self) { key in
-            Toggle(
-              title(key),
-              isOn: Binding(
-                get: { model.pins.contains(key) },
-                set: { on in
-                  model.pins.removeAll { $0 == key }
-                  if on { model.pins.append(key) }
-                }))
+          ForEach(Model.builtInSignals, id: \.self) { key in
+            Toggle(title(key), isOn: pinned(key))
             // The CPU graph styles the CPU item, so it sits under that switch.
             if key == "CPU" {
               Picker("CPU graph", selection: $model.cpuMenuStyle) {
@@ -56,13 +49,22 @@ struct Preferences: View {
         } header: {
           Text("Show in menu bar")
         } footer: {
-          // The same filter the menu bar uses, so a removed gauge never shows here.
-          let shown = model.pins.filter { (Model.builtInSignals + model.recipes.map(\.id)).contains($0) }
-          Note(
-            shown.isEmpty
-              ? "Nothing is on. The menu bar shows one GaugeMage icon."
-              : "Menu bar order, left to right: " + shown.map(title).joined(separator: ", ")
-                + ". Newly turned on items go to the right.")
+          if model.recipes.isEmpty { orderNote }
+        }
+        // Saved gauges are the user's own, so they sit apart from the built-in readings.
+        if !model.recipes.isEmpty {
+          Section {
+            ForEach(model.recipes) { gauge in
+              Toggle(isOn: pinned(gauge.id)) {
+                Text(gauge.recipe.title)
+                Text(GaugeDetail.source(gauge.recipe))
+              }
+            }
+          } header: {
+            Text("Saved gauges")
+          } footer: {
+            orderNote
+          }
         }
       case .runs:
         Section {
@@ -144,6 +146,25 @@ struct Preferences: View {
     .frame(width: 500)
     .fixedSize(horizontal: false, vertical: true)
     .onAppear(perform: reload)
+  }
+
+  private func pinned(_ key: String) -> Binding<Bool> {
+    Binding(
+      get: { model.pins.contains(key) },
+      set: { on in
+        model.pins.removeAll { $0 == key }
+        if on { model.pins.append(key) }
+      })
+  }
+
+  private var orderNote: some View {
+    // The same filter the menu bar uses, so a removed gauge never shows here.
+    let shown = model.pins.filter { (Model.builtInSignals + model.recipes.map(\.id)).contains($0) }
+    return Note(
+      shown.isEmpty
+        ? "Nothing is on. The menu bar shows one GaugeMage icon."
+        : "Menu bar order, left to right: " + shown.map(title).joined(separator: ", ")
+          + ". Newly turned on items go to the right.")
   }
 
   private func title(_ key: String) -> String {
