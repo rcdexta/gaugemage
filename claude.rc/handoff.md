@@ -13,10 +13,10 @@ Verified December 1, 2026, Pacific time.
 
 | Surface | State |
 | :--- | :--- |
-| Installed app | GaugeMage **0.1.4** runs from `~/Applications/GaugeMage.app`. The UI and sampler were both running and the sampler was writing fresh history. |
-| Development | Work from `main` in the GaugeMage checkout. Local `main` is ahead of the 0.1.4 release with the MIT license, the agent run monitor, and the native window and glance panel. These commits are not pushed. |
-| Local landing page | `.build/site/index.html`. The header leads with **Download for Mac**, with inspector, Settings, and chip-meter previews across four themes. These previews show the 0.1.4 interface and need new screenshots before the next release. |
-| Public GitHub | `rcdexta/gaugemage` uses `main` for the app source and `gh-pages` for the site, installer, and app source ZIP. The prior public preview DMG at `6349ccb` mounted as **0.1.2**. The release packaged for this handoff is **0.1.4**. |
+| Installed app | GaugeMage 0.2.0 runs from `~/Applications/GaugeMage.app`. The UI and sampler were both running and the sampler was writing fresh history. |
+| Development | Work from `main` in the GaugeMage checkout. `main` holds the 0.2.0 release, and it is pushed to the `pages` remote. |
+| Local landing page | `.build/site/index.html`. The header leads with Download for Mac. The preview switches between the CPU, agent runs and Network panels, the window, the chip meter and Settings, in light and dark. |
+| Public GitHub | `rcdexta/gaugemage` uses `main` for the app source and `gh-pages` for the site, installer, and app source ZIP. The prior public preview DMG at `6349ccb` mounted as **0.1.2**. The public site, DMG and source ZIP carry 0.2.0. |
 | Custom domain | GitHub Pages serves `gaugemage.app` with HTTPS enforced. The certificate covers the apex and `www`. It was approved on December 1, 2026 and expires on March 1, 2027. GitHub renews it automatically. |
 
 The three docs for getting underway are the [README](../README.md), the [contribution guide](../CONTRIBUTE.md), and the [agent guide](../AGENTS.md). [Public repository](https://github.com/rcdexta/gaugemage) · [Current preview installer](https://raw.githubusercontent.com/rcdexta/gaugemage/refs/heads/gh-pages/GaugeMage.dmg)
@@ -95,7 +95,7 @@ The first design pass and its reference images live in [Widget design pass](widg
 - **Publish artifacts separately from the development checkout.** The `pages` remote publishes static output via `gh-pages`. Preserve the custom domain in `CNAME` and the public branch’s `.nojekyll`. Check that the public site and installer correspond to the same intended build after deployment.
 - **Distribution.** The preview DMG is signed ad hoc. A public release with standard macOS trust needs Developer ID signing and Apple notarization, which waits for an Apple developer account. GaugeMage uses the MIT License, and the source ZIP includes `LICENSE`.
 - **Run monitor follow-ups.** Codex hooks run synchronously because Codex support for `async` hooks is unconfirmed. Measure the hook latency in a release build. When the run starts to work again or its transcript changes, the wait clears. Check that rule against real approval prompts in both agents.
-- **Native UI follow-ups.** Debug snapshots verified the window and glance rendering in light and dark appearance. Try the glance panel placement and dismissal, the window activation, and Settings → Runs install on a real menu bar. Replace the site previews before the next release.
+- **Native UI follow-ups.** Debug snapshots verified the window and glance rendering in light and dark appearance. Try the glance panel placement and dismissal, the window activation, and Settings → Runs install on a real menu bar.
 
 ## Verification already done
 
