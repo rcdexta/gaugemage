@@ -18,6 +18,11 @@
       let hash = directory.utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) }
       return names[Int(hash.magnitude % UInt(names.count))]
     }
+    /// A documentation address in place of a specific one, so published images never show this Mac's addresses.
+    static func address(_ l: OpenPorts.Listener) -> OpenPorts.Listener {
+      guard on, l.exposed, !["*", "::", "0.0.0.0"].contains(l.address) else { return l }
+      return OpenPorts.Listener(process: l.process, pid: l.pid, port: l.port, address: "192.0.2.10", exposed: true)
+    }
   }
 
   @MainActor
@@ -93,7 +98,10 @@
       Task { @MainActor in
         try? await Task.sleep(for: .seconds(wait))
         // Offscreen views never start their tasks, so the Network tab gets a real check up front.
-        ListeningPorts.last = await OpenPorts.check(runs: Set((model.latest?.runs ?? []).map(\.pid)))
+        let ports = await OpenPorts.check(runs: Set((model.latest?.runs ?? []).map(\.pid)))
+        ListeningPorts.last = OpenPorts.Check(
+          date: ports.date, listeners: ports.listeners?.map(DemoNames.address), firewall: ports.firewall,
+          failure: ports.failure, names: ports.names, runs: ports.runs)
         for step in steps {
           step()
           try? await Task.sleep(for: .milliseconds(800))
