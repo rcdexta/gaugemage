@@ -196,7 +196,7 @@ Time reads in two forms. An exact moment uses stamp(): the time today, "Yesterda
 
 ## Elevation & Depth
 
-GaugeMage is flat inside its windows. Depth comes from system materials, not from drawn shadows. The glance panel uses the menu material (NSVisualEffectView, behind window) and the system window shadow. Floating instruments use the regular material. The summary bar and the ruler use the bar material. The info bar is a 12 percent tint of its state color. No view draws its own shadow.
+GaugeMage is flat inside its windows. Depth comes from system materials, not from drawn shadows. The glance panel uses the menu material (NSVisualEffectView, behind window) and the system window shadow. Floating instruments use the regular material. The summary bar and the ruler use the bar material. The info bar is a 12 percent tint of its state color. No view draws its own shadow, except the picked glance tab, which lifts 1 pt like a native segmented control.
 
 ### Named Rules
 **The Material Rule.** Use system materials and system window shadows for depth. Never draw a custom shadow.

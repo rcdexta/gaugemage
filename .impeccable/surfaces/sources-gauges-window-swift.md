@@ -13,7 +13,7 @@ Audience and job: a developer running Claude Code or Codex sessions and builds. 
 
 THESIS: GaugeMage is a native Mac instrument in the family of Activity Monitor, Instruments, and iStat Menus. It refuses the single dense popover with tabs, cards, and themed chrome.
 
-OWN-WORLD: System materials and controls only. Sidebar source list, unified toolbar, native sortable Table, menu material for the glance panel. System font with tabular figures. Labels and fills from system semantic colors. One user-chosen accent drives data series. Purple is reserved for waiting on you. Orange and red carry pressure and critical states.
+OWN-WORLD: System materials and controls only. Sidebar source list, unified toolbar, native sortable Table, menu material for the glance panel. STK Bureau Sans with tabular figures. Labels and fills from system semantic colors. One user-chosen accent drives data series. Purple is reserved for waiting on you. Orange and red carry pressure and critical states.
 
 STORY: The user sees which run or process is responsible, how old the evidence is, and whether a run waits for them. Then they scrub back to a slowdown.
 

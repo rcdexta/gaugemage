@@ -1,0 +1,31 @@
+#!/bin/zsh
+# Publishes .build/site to the gh-pages branch of the pages remote, then waits until gaugemage.app serves it.
+# Run ./scripts/build-site first. With DRY_RUN=1 it shows the change and stops before the commit.
+set -euo pipefail
+cd "${0:A:h}/.."
+site=.build/site
+[[ -f $site/index.html && -f $site/GaugeMage.dmg ]] || { print -u2 "Run ./scripts/build-site first."; exit 1 }
+git fetch -q pages
+git merge-base --is-ancestor HEAD pages/main ||
+  { print -u2 "Push main first. The source ZIP packages $(git rev-parse --short HEAD), which pages/main does not have."; exit 1 }
+[[ "$(<$site/CNAME)" == "$(git show pages/gh-pages:CNAME)" ]] || { print -u2 "CNAME differs from the live branch."; exit 1 }
+version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+work=$(mktemp -d)
+trap 'git worktree remove --force "$work"' EXIT
+git worktree add -q --detach "$work" pages/gh-pages
+# The live branch keeps its .nojekyll file.
+rsync -a --delete --exclude .git --exclude .nojekyll "$site/" "$work/"
+git -C "$work" add -A
+git -C "$work" status --short
+if git -C "$work" diff --cached --quiet; then print "The live site already matches .build/site."; exit 0; fi
+if [[ -n ${DRY_RUN:-} ]]; then print "Dry run: nothing committed."; exit 0; fi
+git -C "$work" commit -q -m "Publish GaugeMage $version and the updated site"
+git -C "$work" push -q pages HEAD:gh-pages
+expected=$(shasum -a 256 $site/GaugeMage.dmg | cut -d' ' -f1)
+for i in {1..30}; do
+  served=$(curl -fsSL --max-time 60 "https://gaugemage.app/GaugeMage.dmg?v=$(date +%s)" | shasum -a 256 | cut -d' ' -f1) || true
+  if [[ $served == $expected ]]; then print "gaugemage.app serves GaugeMage $version."; exit 0; fi
+  sleep 10
+done
+print -u2 "After 5 minutes, gaugemage.app still serves a different DMG."
+exit 1

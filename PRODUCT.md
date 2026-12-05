@@ -42,11 +42,11 @@ GaugeMage connects machine load to agent runs. For each Claude Code or Codex run
 
 The product name is GaugeMage. Copy is plain and factual. It names the measurement and its source and makes no claims beyond the evidence.
 
-GaugeMage looks and behaves like a native Mac app. It belongs beside Activity Monitor, Xcode and Instruments, and iStat Menus. It uses system materials, system controls, and system type. Web-style cards, custom chrome, and costume themes are out. The menu bar opens a compact glance panel. The full detail lives in a window with a sidebar, a track area, and a sortable table.
+GaugeMage looks and behaves like a native Mac app. It belongs beside Activity Monitor, Xcode and Instruments, and iStat Menus. It uses system materials and system controls, and sets its text in STK Bureau Sans. Web-style cards, custom chrome, and costume themes are out. The menu bar opens a compact glance panel. The full detail lives in a window with a sidebar, a track area, and a sortable table.
 
 ## Evidence on Hand
 
-- Real screenshots from an M4 Max in `site/media` and `claude.rc/widget`.
+- Real screenshots from an M4 Max in `site/media`.
 - Live readings from the installed app on this Mac.
 - No testimonials, user counts, or benchmarks exist. Do not invent them.
 
@@ -55,5 +55,5 @@ GaugeMage looks and behaves like a native Mac app. It belongs beside Activity Mo
 1. Lead with the most urgent measured condition, and say how old the evidence is.
 2. Dense, but simple: show more readings, not more controls.
 3. If the measurement supports it, attribute load to a cause: a run, a process, a core, or a link. Otherwise, show the load without a cause.
-4. Native first: system controls, system typography, and keyboard access.
+4. Native first: system controls, one typeface, and keyboard access.
 5. Read-only by default. Anything that changes the agent setup of the user or sends traffic is opt-in.
