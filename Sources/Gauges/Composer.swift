@@ -33,7 +33,7 @@ struct Composer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("New Gauge").font(.headline)
+      Text("New Gauge").font(.ui(.headline))
       WishField(
         text: $wish, monospaced: false, focusRequest: 1,
         completion: {
@@ -76,7 +76,7 @@ struct Composer: View {
         } else {
           Button("Add Gauge", action: save).keyboardShortcut(.defaultAction).disabled(draft == nil)
         }
-      }.font(.callout)
+      }.font(.ui(.callout))
     }
     .padding(20).frame(width: 520, height: 430)
     .onAppear(perform: refresh)
@@ -99,7 +99,7 @@ struct Composer: View {
 
   private var ideas: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(wish.isEmpty ? "Ideas" : "Matching ideas").font(.caption).foregroundStyle(.secondary)
+      Text(wish.isEmpty ? "Ideas" : "Matching ideas").font(.ui(.caption)).foregroundStyle(.secondary)
       VStack(spacing: 0) {
         ForEach(Array(choices.enumerated()), id: \.element.id) { i, item in
           Button {
@@ -123,7 +123,7 @@ struct Composer: View {
             "No local idea matches. Ask " + model.provider
               + " to draft this gauge. It receives only the text you typed."
           )
-          .font(.callout).foregroundStyle(.secondary).frame(
+          .font(.ui(.callout)).foregroundStyle(.secondary).frame(
             maxWidth: .infinity, alignment: .leading
           )
           .padding(8)
@@ -137,10 +137,10 @@ struct Composer: View {
     GroupBox {
       VStack(alignment: .leading, spacing: 8) {
         HStack(alignment: .firstTextBaseline) {
-          Text(recipe.title).font(.headline)
+          Text(recipe.title).font(.ui(.headline))
           Spacer()
           Text(model.latest.map { recipe.display(recipe.value($0)) } ?? "—")
-            .font(.title3.weight(.medium)).monospacedDigit()
+            .font(.ui(.title3, weight: .medium)).monospacedDigit()
         }
         Trace(
           frames: model.history, recipe: recipe, cursor: nil, color: skin.trace, skin: skin,
@@ -168,7 +168,7 @@ struct Composer: View {
               ForEach(Model.builtInSignals, id: \.self) { Text($0) }
             }.labelsHidden().fixedSize()
           }
-        }.font(.callout)
+        }.font(.ui(.callout))
       }.padding(4)
     }
   }
@@ -299,15 +299,15 @@ struct GaugeDetail: View {
           samples.isEmpty
             ? "—" : recipe.display(samples.reduce(0) { $0 + $1.1 } / Double(samples.count)))
         VStack(alignment: .leading, spacing: 2) {
-          Text("Peak").font(.caption).foregroundStyle(.secondary)
+          Text("Peak").font(.ui(.caption)).foregroundStyle(.secondary)
           if let peak {
             Button(recipe.display(peak.1) + " at " + timeFormat.string(from: peak.0)) {
               model.selection = peak.0
             }
-            .buttonStyle(.link).font(.system(size: 12, weight: .medium)).monospacedDigit()
+            .buttonStyle(.link).font(.ui(size: 12, weight: .medium)).monospacedDigit()
             .help("Show this moment on the tracks")
           } else {
-            Text("—").font(.system(size: 12, weight: .medium))
+            Text("—").font(.ui(size: 12, weight: .medium))
           }
         }
         Stat("Low", recipe.display(samples.min { $0.1 < $1.1 }?.1))
@@ -354,7 +354,7 @@ struct GaugeDetail: View {
     }
     .sheet(isPresented: $editing) {
       VStack(alignment: .leading, spacing: 10) {
-        Text("Edit Recipe").font(.headline)
+        Text("Edit Recipe").font(.ui(.headline))
         TextEditor(text: $source).font(.system(size: 12, design: .monospaced))
           .frame(minHeight: 220).border(Color(nsColor: .separatorColor))
         HStack {

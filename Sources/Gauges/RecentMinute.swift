@@ -84,7 +84,7 @@ struct RecentMinute: View {
     let labelWidth: CGFloat = 100, readingWidth: CGFloat = 91
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        Text("Last 60 seconds").font(.headline)
+        Text("Last 60 seconds").font(.ui(.headline))
         Spacer()
         if frozen != nil {
           Button("Resume") { frozen = nil; index = 29 }
@@ -142,7 +142,7 @@ struct RecentMinute: View {
       } else {
         Text("No recorded sample at this time")
       }
-    }.font(.caption).padding(.vertical, 5)
+    }.font(.ui(.caption)).padding(.vertical, 5)
       .help("Bars share a clock. Rate rows scale to their own minute peak. Blank slots have no reading. Recorder delay measures lateness against the next scheduled tick.")
   }
 }

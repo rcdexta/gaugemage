@@ -31,7 +31,7 @@ struct FloatingInstrument: View {
             ).bold()
             Spacer()
             Text("Values from " + timeFormat.string(from: r.date)).foregroundStyle(skin.muted)
-          }.font(.caption).monospacedDigit()
+          }.font(.ui(.caption)).monospacedDigit()
         }
         switch instrument {
         case .chip:
@@ -51,13 +51,13 @@ struct FloatingInstrument: View {
               }
               Spacer()
               Button("Inspect", action: inspect).controlSize(.small)
-            }.font(.caption)
+            }.font(.ui(.caption))
           }
         case .network:
           HStack {
             Text("↓ " + rate(r.rx) + "    ↑ " + rate(r.tx)).monospacedDigit()
             Spacer()
-            if !model.stale { LiveMark(skin: skin).font(.system(size: 11)) }
+            if !model.stale { LiveMark(skin: skin).font(.ui(size: 11)) }
           }
           NetworkTrace(frames: model.history, selected: r.date, skin: skin, scrub: { _ in })
             .allowsHitTesting(false)
@@ -65,7 +65,7 @@ struct FloatingInstrument: View {
           HStack(alignment: .firstTextBaseline) {
             Text(recipe.display(recipe.value(r))).font(skin.heading).monospacedDigit()
             Spacer()
-            if !model.stale { LiveMark(skin: skin).font(.system(size: 11)) }
+            if !model.stale { LiveMark(skin: skin).font(.ui(size: 11)) }
           }
           HStack(alignment: .top, spacing: 4) {
             VStack(spacing: 2) {
@@ -84,7 +84,7 @@ struct FloatingInstrument: View {
                       ? 100 : max(1, model.history.compactMap(recipe.value).max() ?? 1)))
                 Spacer()
                 Text(recipe.display(0))
-              }.font(.caption2).foregroundStyle(skin.muted).frame(height: 52)
+              }.font(.ui(.caption2)).foregroundStyle(skin.muted).frame(height: 52)
           }
         }
       } else {
@@ -93,7 +93,7 @@ struct FloatingInstrument: View {
     }.padding(.horizontal, instrument == .chip ? 8 : 9).padding(
       .vertical, instrument == .chip ? 7 : 9
     ).frame(width: instrument == .chip ? 360 : 290, alignment: .leading)
-      .font(.system(size: 12)).foregroundStyle(skin.ink).background(.regularMaterial)
+      .font(.ui(size: 12)).foregroundStyle(skin.ink).background(.regularMaterial)
   }
 }
 

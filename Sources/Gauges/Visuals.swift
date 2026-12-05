@@ -6,7 +6,7 @@ enum GraphStyle {
   static let options: [String: [(tag: String, title: String)]] = [
     "Runs": [("List", "List"), ("Timeline", "Timeline")],
     "CPU": [
-      ("Cores", "Cores"), ("Heat", "Heat map"), ("Clusters", "Clusters"), ("Split", "User & System"),
+      ("Heat", "Heat map"), ("Cores", "Cores"), ("Clusters", "Clusters"), ("Split", "User & System"),
     ],
     "Memory": [
       ("Used", "Used"), ("Pressure", "Pressure"), ("Composition", "Composition"), ("Swap", "Swap"),
@@ -167,7 +167,7 @@ struct CoreBars: View {
                 .help(String(format: "Core %02d · %.0f%%", id, load))
               }
             }
-            Text(bank.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Text(bank.title).font(.ui(.caption2)).foregroundStyle(.secondary).lineLimit(1)
               .minimumScaleFactor(0.8)
           }.frame(width: pitch * CGFloat(bank.ids.count))
         }
@@ -201,7 +201,7 @@ struct CoreTiles: View {
           HStack(spacing: gap) {
             if label > 0 {
               Text(row.first ? HeatGroup.label(row.bank.title) : "")
-                .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                .font(.ui(size: 9, weight: .semibold)).foregroundStyle(.secondary)
                 .frame(width: label, alignment: .leading)
             }
             ForEach(row.ids, id: \.self) { id in
@@ -215,7 +215,7 @@ struct CoreTiles: View {
           Text("Each core 0–100%")
           Spacer()
           Text("now")
-        }.font(.system(size: 9)).foregroundStyle(skin.muted).padding(.leading, label > 0 ? label + gap : 0)
+        }.font(.ui(size: 9)).foregroundStyle(skin.muted).padding(.leading, label > 0 ? label + gap : 0)
       }
     }
     .accessibilityElement(children: .ignore)
@@ -231,9 +231,9 @@ struct CoreTiles: View {
     let idle = load < 5
     return VStack(spacing: 1) {
       HStack(spacing: 0) {
-        Text(String(format: "%02d", id)).font(.system(size: 8)).foregroundStyle(skin.muted)
+        Text(String(format: "%02d", id)).font(.ui(size: 8)).foregroundStyle(skin.muted)
         Spacer(minLength: 1)
-        Text(String(format: "%.0f%%", load)).font(.system(size: 10, weight: idle ? .regular : .semibold))
+        Text(String(format: "%.0f%%", load)).font(.ui(size: 10, weight: idle ? .regular : .semibold))
           .foregroundStyle(idle ? skin.muted : skin.ink)
       }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 3)
       ChipStrip(
@@ -281,7 +281,7 @@ struct StackBar: View {
               if i + 1 < parts.count { keyCell(parts[i + 1]) }
             }
           }
-        }.font(.caption)
+        }.font(.ui(.caption))
       }
     }
   }

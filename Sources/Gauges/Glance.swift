@@ -165,7 +165,7 @@ struct GlanceView: View {
             "Recorder overdue · last sample " + timeFormat.string(from: r.date),
             systemImage: "clock.badge.exclamationmark"
           )
-          .font(.caption).foregroundStyle(InstrumentTheme.warning).padding(.horizontal, 14).padding(
+          .font(.ui(.caption)).foregroundStyle(InstrumentTheme.warning).padding(.horizontal, 14).padding(
             .top, 10)
         }
         // A run that waits for you is the most urgent thing, so it comes before the reading.
@@ -185,7 +185,7 @@ struct GlanceView: View {
         MenuRow(title: "Quit GaugeMage") { NSApp.terminate(nil) }
       }.padding(5)
     }
-    .font(.system(size: 13))
+    .font(.ui(size: 13))
     .frame(width: Self.width, alignment: .leading)
     .fixedSize(horizontal: false, vertical: true)
     .background(
@@ -315,7 +315,7 @@ struct GlanceView: View {
               Text(bytes(capacity - free) + " used")
               Spacer()
               Text(whole((capacity - free) / capacity * 100) + " full")
-            }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            }.font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
           }
         }
         stylePicker("Disk Space")
@@ -323,7 +323,7 @@ struct GlanceView: View {
           Label(
             "Less than 5 GB left on the startup disk", systemImage: "exclamationmark.triangle.fill"
           )
-          .font(.callout).foregroundStyle(InstrumentTheme.critical)
+          .font(.ui(.callout)).foregroundStyle(InstrumentTheme.critical)
         }
         diskGraph(r, timeline)
         HStack(spacing: 16) {
@@ -374,7 +374,7 @@ struct GlanceView: View {
     SpanCaption(from: timeline.start, to: timeline.end, skin: skin)
       .overlay {
         HStack(spacing: 8) { ForEach(keys.indices, id: \.self) { LegendKey(item: keys[$0]) } }
-          .font(.system(size: 9)).foregroundStyle(skin.muted)
+          .font(.ui(size: 9)).foregroundStyle(skin.muted)
       }
       .padding(.leading, leading).padding(.top, -5)
   }
@@ -389,7 +389,7 @@ struct GlanceView: View {
         Text(link.transport + " (" + link.device + ")")
         Spacer()
         rates(link.down, link.up)
-      }.font(.callout)
+      }.font(.ui(.callout))
     }
     if style != "Processes", let sample = r.traffic, !sample.rows.isEmpty {
       let shown = Array(sample.rows.prefix(5))
@@ -401,11 +401,11 @@ struct GlanceView: View {
           Text(label).lineLimit(1).truncationMode(.middle).layoutPriority(1)
           // Agent processes carry their project, so sessions of one agent stay apart.
           if let run = (r.runs ?? []).first(where: { $0.pid == row.run }), run.project != label {
-            Text(run.project).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(run.project).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
           }
           Spacer()
           rates(row.down, row.up)
-        }.font(.callout)
+        }.font(.ui(.callout))
       }
       // Against the total recorded when the processes were measured, so both sides match.
       let then = model.history.last { $0.date <= sample.date } ?? r
@@ -415,14 +415,14 @@ struct GlanceView: View {
         rates(
           max(0, (then.rx ?? 0) - shown.reduce(0) { $0 + $1.down }),
           max(0, (then.tx ?? 0) - shown.reduce(0) { $0 + $1.up }))
-      }.font(.callout)
+      }.font(.ui(.callout))
         .help("Traffic of unlisted processes and the system when the processes were measured")
       // That moment's own total, so the list adds up on screen.
       HStack {
         Text("Total")
         Spacer()
         rates(then.rx ?? 0, then.tx ?? 0)
-      }.font(.callout.weight(.medium))
+      }.font(.ui(.callout, weight: .medium))
     }
   }
 
@@ -441,7 +441,7 @@ struct GlanceView: View {
       Spacer()
       Text("Down").frame(width: 82, alignment: .trailing)
       Text("Up").frame(width: 74, alignment: .trailing)
-    }.font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
+    }.font(.ui(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
   }
 
   /// The scale of each half of a mirrored chart, at the oldest edge so the newest samples stay clear.
@@ -450,7 +450,7 @@ struct GlanceView: View {
       Text(top)
       Spacer()
       Text(bottom)
-    }.font(.system(size: 9)).monospacedDigit().foregroundStyle(skin.muted)
+    }.font(.ui(size: 9)).monospacedDigit().foregroundStyle(skin.muted)
       .padding(.horizontal, 4).padding(.vertical, 2)
       .frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false)
   }
@@ -472,7 +472,7 @@ struct GlanceView: View {
             Spacer(minLength: 2)
             Text(row.value).fontWeight(.medium).monospacedDigit()
               .foregroundStyle(row.tint ?? .primary)
-          }.font(.caption).frame(width: 112)
+          }.font(.ui(.caption)).frame(width: 112)
           well(row.kind, timeline, height: rowHeight)
         }
         .accessibilityElement(children: .ignore)
@@ -568,7 +568,7 @@ struct GlanceView: View {
     case "Links":
       let links = Array((r.links ?? []).prefix(3))
       if links.isEmpty {
-        Text("No active links").font(.callout).foregroundStyle(.secondary)
+        Text("No active links").font(.ui(.callout)).foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, minHeight: height + 14)
       } else {
         // Two links of one kind add their device names, so the rows stay apart.
@@ -630,10 +630,10 @@ struct GlanceView: View {
               capacity: capacity, free: free, folders: report?.largest ?? [], color: skin.trace))
           if report == nil {
             Button("Scan folders in the window to split the used space") { open("Disk Space") }
-              .buttonStyle(.link).font(.caption)
+              .buttonStyle(.link).font(.ui(.caption))
           }
         } else {
-          Text("Disk capacity unavailable").font(.callout).foregroundStyle(.secondary)
+          Text("Disk capacity unavailable").font(.ui(.callout)).foregroundStyle(.secondary)
         }
       }.frame(height: height + 40, alignment: .top)
     default:
@@ -685,6 +685,9 @@ struct GlanceView: View {
         ) { picked = signal }
       }
     }
+    // A track behind the row makes the tabs read as one control, like Activity Monitor's.
+    .padding(2)
+    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
   }
 
   /// The widest value each tab can show, so its width holds still as the numbers change.
@@ -725,15 +728,15 @@ struct GlanceView: View {
   {
     VStack(alignment: .leading, spacing: 1) {
       HStack(alignment: .firstTextBaseline) {
-        Text(title).font(.system(size: 13, weight: .semibold))
+        Text(title).font(.ui(size: 13, weight: .semibold))
         Spacer()
-        Text(value).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+        Text(value).font(.ui(size: 17, weight: .semibold)).monospacedDigit()
       }
       HStack {
         Text(detail).foregroundStyle(tint ?? .secondary).lineLimit(1)
         Spacer()
         if !model.stale { LiveMark(skin: skin).foregroundStyle(.secondary) }
-      }.font(.caption)
+      }.font(.ui(.caption))
     }
   }
 
@@ -754,18 +757,18 @@ struct GlanceView: View {
         HStack(spacing: 6) {
           Text(g.name).lineLimit(1).layoutPriority(1)
           if let detail = g.detail {
-            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(detail).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
           }
           Spacer()
           Text(value(g)).monospacedDigit().foregroundStyle(.secondary)
-        }.font(.callout)
+        }.font(.ui(.callout))
       }
       if let other {
         HStack {
           Text(other.label).foregroundStyle(.secondary)
           Spacer()
           Text(other.value).monospacedDigit().foregroundStyle(.secondary)
-        }.font(.callout).help(other.help)
+        }.font(.ui(.callout)).help(other.help)
       }
     }
   }
@@ -783,7 +786,7 @@ struct GlanceView: View {
           + pct(runs.reduce(0) { $0 + $1.cpu }) + " CPU · "
           + bytes(runs.reduce(0) { $0 + $1.resident }))
       if runs.isEmpty {
-        Text("No Claude Code or Codex sessions are running.").font(.callout).foregroundStyle(
+        Text("No Claude Code or Codex sessions are running.").font(.ui(.callout)).foregroundStyle(
           .secondary)
       } else {
         stylePicker("Runs")
@@ -801,7 +804,7 @@ struct GlanceView: View {
               Text(
                 run.agent + " · " + RunRow(run: run, ended: nil).status + " · "
                   + (run.processes == 1 ? "1 process" : "\(run.processes) processes")
-              ).font(.caption)
+              ).font(.ui(.caption))
                 .lineLimit(1)
                 .foregroundStyle(
                   run.state == "waiting" || run.state == "input"
@@ -810,16 +813,16 @@ struct GlanceView: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 0) {
               Text(String(format: "%.1f%%", run.cpu))
-              Text(bytes(run.resident)).font(.caption)
+              Text(bytes(run.resident)).font(.ui(.caption))
             }.monospacedDigit().foregroundStyle(.secondary)
-          }.font(.callout).contentShape(Rectangle())
+          }.font(.ui(.callout)).contentShape(Rectangle())
         }.buttonStyle(.plain)
       }
       if runs.count > (timelineShown ? 6 : 8) {
-        Text("\(runs.count - (timelineShown ? 6 : 8)) more in the window").font(.caption).foregroundStyle(.secondary)
+        Text("\(runs.count - (timelineShown ? 6 : 8)) more in the window").font(.ui(.caption)).foregroundStyle(.secondary)
       }
       if !runs.contains(where: { $0.hooked == true }) {
-        Button("Turn on approval tracking…") { settings("Runs") }.buttonStyle(.link).font(.caption)
+        Button("Turn on approval tracking…") { settings("Runs") }.buttonStyle(.link).font(.ui(.caption))
       }
     }
   }
@@ -839,7 +842,7 @@ struct GlanceView: View {
       VStack(alignment: .leading, spacing: 1) {
         Text(one.map { $0.agent + " in " + $0.project } ?? "\(waiting.count) runs are waiting for you")
           .fontWeight(.medium).lineLimit(1)
-        Text(detail).font(.caption).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
+        Text(detail).font(.ui(.caption)).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
       }
       Spacer(minLength: 4)
       Button("Open") { open("Runs") }.controlSize(.small).help("Show the runs in the window")
@@ -853,7 +856,7 @@ private struct SectionTitle: View {
   let text: String
   init(_ text: String) { self.text = text }
   var body: some View {
-    Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(
+    Text(text).font(.ui(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(
       .top, 4)
   }
 }
@@ -869,7 +872,7 @@ private struct TrafficBars: View {
   let rows: [TrafficRow], runs: [RunReading], skin: InstrumentTheme
   var body: some View {
     if rows.isEmpty {
-      Text("Per-process traffic is measured every 8 seconds.").font(.callout)
+      Text("Per-process traffic is measured every 8 seconds.").font(.ui(.callout))
         .foregroundStyle(.secondary)
     } else {
       let shown = Array(rows.prefix(4))
@@ -888,12 +891,12 @@ private struct TrafficBars: View {
             // The larger direction, so the number matches the longer part of the bar.
             Text(row.up > row.down ? "↑ " + rate(row.up) : "↓ " + rate(row.down)).monospacedDigit()
               .foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
-          }.font(.caption).frame(height: 12).help("↓ " + rate(row.down) + "  ↑ " + rate(row.up))
+          }.font(.ui(.caption)).frame(height: 12).help("↓ " + rate(row.down) + "  ↑ " + rate(row.up))
         }
         HStack(spacing: 8) {
           LegendKey(item: LegendItem("Download", skin.trace))
           LegendKey(item: LegendItem("Upload", skin.secondary))
-        }.font(.system(size: 9)).foregroundStyle(skin.muted).padding(.leading, 110)
+        }.font(.ui(size: 9)).foregroundStyle(skin.muted).padding(.leading, 110)
       }
     }
   }
@@ -947,8 +950,14 @@ private struct TabRow: Layout {
   }
 }
 
-/// A category tab: its name over its live value. The picked tab sits on a quiet fill.
+/// A category tab: its name over its live value. The picked tab is a raised segment on the row's track.
 private struct GlanceTab: View {
+  /// White in light mode and a lifted gray in dark mode, as on a macOS segmented control.
+  private static let segment = Color(
+    nsColor: NSColor(name: nil) { appearance in
+      appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        ? NSColor.white.withAlphaComponent(0.16) : .white
+    })
   let title: String, value: String
   /// The widest value this tab can show. It sets the tab's width, so the tab holds still.
   let widest: String
@@ -959,7 +968,7 @@ private struct GlanceTab: View {
   var body: some View {
     Button(action: action) {
       VStack(spacing: 1) {
-        Text(title).font(.system(size: 11, weight: selected ? .semibold : .regular))
+        Text(title).font(.ui(size: 11, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
         ZStack {
           Text(widest).monospacedDigit().hidden()
@@ -968,14 +977,18 @@ private struct GlanceTab: View {
             Text(value).monospacedDigit()
           }
         }
-        .font(.system(size: 12, weight: .medium)).foregroundStyle(tint ?? .primary)
+        .font(.ui(size: 12, weight: .medium)).foregroundStyle(tint ?? .primary)
         .lineLimit(1).minimumScaleFactor(0.75)
       }
       .padding(.horizontal, 4).frame(maxWidth: .infinity).padding(.vertical, 4)
-      .background(
-        Color.primary.opacity(selected ? 0.1 : hover ? 0.05 : 0),
-        in: RoundedRectangle(cornerRadius: 6)
-      )
+      .background {
+        if selected {
+          RoundedRectangle(cornerRadius: 6).fill(Self.segment)
+            .shadow(color: .black.opacity(0.15), radius: 1, y: 0.5)
+        } else if hover {
+          RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05))
+        }
+      }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain).onHover { hover = $0 }

@@ -98,7 +98,7 @@ struct SpanCaption: View {
       Text(seconds < 120 ? "−\(Int(seconds)) s" : "−\(Int(seconds / 60)) min")
       Spacer()
       Text("now")
-    }.font(.system(size: 9)).monospacedDigit().foregroundStyle(skin.muted)
+    }.font(.ui(size: 9)).monospacedDigit().foregroundStyle(skin.muted)
   }
 }
 
@@ -193,7 +193,7 @@ struct ChipView: View {
   private var muted: Color { stale ? skin.muted : skin.ink }
   private func whole(_ v: Double?) -> String { v.map { String(format: "%.0f%%", $0) } ?? "—" }
   private func label(_ s: String, size: CGFloat) -> some View {
-    Text(s).font(.system(size: size, weight: .semibold)).lineLimit(1)
+    Text(s).font(.ui(size: size, weight: .semibold)).lineLimit(1)
   }
 
   var body: some View {
@@ -211,7 +211,7 @@ struct ChipView: View {
         label(chip.name, size: mini ? 11 : 12)
         if !mini { Text("CPU").foregroundStyle(skin.muted) }
         // The whole chip's load is the biggest number, above every core's.
-        Text(pct(reading.cpu)).font(.system(size: mini ? 10 : 17, weight: .bold)).monospacedDigit()
+        Text(pct(reading.cpu)).font(.ui(size: mini ? 10 : 17, weight: .bold)).monospacedDigit()
           .foregroundStyle(muted)
         Spacer(minLength: 1)
         if mini && selected {
@@ -222,7 +222,7 @@ struct ChipView: View {
           }
           LiveMark(skin: skin)
         }
-      }.font(.system(size: mini ? 10 : 11))
+      }.font(.ui(size: mini ? 10 : 11))
       Divider()
       ForEach(Array(layout.rows.prefix(mini ? 1 : layout.rows.count).enumerated()), id: \.offset) {
         index, row in
@@ -259,9 +259,9 @@ struct ChipView: View {
           Text("Every strip 0–100%")
           Spacer()
           Text("now")
-        }.font(.system(size: 9)).foregroundStyle(skin.muted)
+        }.font(.ui(size: 9)).foregroundStyle(skin.muted)
       }
-    }.font(.system(size: 10)).foregroundStyle(skin.ink)
+    }.font(.ui(size: 10)).foregroundStyle(skin.ink)
       .frame(width: 6 * cw + 5 * gap, alignment: .leading)
   }
 
@@ -285,7 +285,7 @@ struct ChipView: View {
           VStack(spacing: 1) {
             HStack(spacing: 0) {
               if !mini {
-                Text(String(format: "%02d", id)).font(.system(size: 9)).monospacedDigit()
+                Text(String(format: "%02d", id)).font(.ui(size: 9)).monospacedDigit()
                   .foregroundStyle(skin.muted)
               }
               Spacer(minLength: 0)

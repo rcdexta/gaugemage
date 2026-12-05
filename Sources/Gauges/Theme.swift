@@ -64,7 +64,7 @@ struct InstrumentTheme {
     secondary = Color(nsColor: self.name == "Graphite" ? .systemBlue : .systemGray)
   }
 
-  var heading: Font { .headline }
+  var heading: Font { .ui(.headline) }
   var bodyFont: Font { .system(size: 12) }
 
   func drawGrid(_ ctx: GraphicsContext, _ size: CGSize) {
@@ -115,5 +115,61 @@ struct AccentPicker: View {
       Text(accent == "System" ? "System accent" : accent).foregroundStyle(.secondary)
         .frame(minWidth: 96, alignment: .leading)
     }
+  }
+}
+
+/// GaugeMage's typeface: STK Bureau Sans, or the system font when the Typeface default is "System".
+/// The menu bar readout and monospaced text keep the system font. A change takes effect at the next launch.
+enum Typeface {
+  static let isBureau = UserDefaults.standard.string(forKey: "Typeface") != "System"
+
+  /// Bureau Sans has Book, Medium and Bold, so semibold and heavier use Bold.
+  static func face(_ weight: Font.Weight) -> String {
+    switch weight {
+    case .medium: "STKBureauSans-Medium"
+    case .semibold, .bold, .heavy, .black: "STKBureauSans-Bold"
+    default: "STKBureauSans-Book"
+    }
+  }
+
+  /// Registers the bundled fonts for this process. A debug build without a bundle reads them from the repo.
+  static func register() {
+    guard isBureau else { return }
+    var folder = Bundle.main.resourceURL?.appendingPathComponent("Fonts")
+    #if DEBUG
+      if !FileManager.default.fileExists(atPath: folder?.path ?? "") {
+        folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+          .appendingPathComponent("../../Resources/Fonts").standardized
+      }
+    #endif
+    guard let folder, let files = try? FileManager.default.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: nil)
+    else { return }
+    CTFontManagerRegisterFontURLs(files.filter { $0.pathExtension == "ttf" } as CFArray, .process, true, nil)
+  }
+}
+
+extension Font {
+  /// Text at a fixed size in GaugeMage's typeface.
+  static func ui(size: CGFloat, weight: Weight = .regular) -> Font {
+    Typeface.isBureau
+      ? .custom(Typeface.face(weight), fixedSize: size) : .system(size: size, weight: weight)
+  }
+
+  /// Text in a system text style, at that style's macOS size in GaugeMage's typeface.
+  static func ui(_ style: TextStyle, weight: Weight? = nil) -> Font {
+    guard Typeface.isBureau else { return weight.map { .system(style).weight($0) } ?? .system(style) }
+    let size: CGFloat =
+      switch style {
+      case .caption, .caption2, .footnote: 10
+      case .subheadline: 11
+      case .callout: 12
+      case .title3: 15
+      case .title2: 17
+      case .title: 22
+      case .largeTitle: 26
+      default: 13
+      }
+    return .custom(Typeface.face(weight ?? (style == .headline ? .bold : .regular)), fixedSize: size)
   }
 }

@@ -44,7 +44,7 @@ struct MainWindow: View {
           HStack {
             Label(key, systemImage: Pane.symbols[key] ?? "gauge")
             Spacer()
-            Text(sidebarValue(key)).font(.caption).monospacedDigit()
+            Text(sidebarValue(key)).font(.ui(.caption)).monospacedDigit()
               .foregroundStyle(
                 key == "Runs" && waitingCount > 0 ? InstrumentTheme.waiting : .secondary)
           }.tag(key)
@@ -56,14 +56,14 @@ struct MainWindow: View {
             Label(gauge.recipe.title, systemImage: "waveform.path.ecg")
             Spacer()
             Text(model.latest.map { gauge.recipe.display(gauge.recipe.value($0)) } ?? "—")
-              .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+              .font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
           }.tag(Pane.gauge(gauge.id))
             .contextMenu {
               Button("Remove Gauge", role: .destructive) { try? model.remove(gauge.id) }
             }
         }
         if model.recipes.isEmpty {
-          Text("Add a gauge with +").font(.caption).foregroundStyle(.secondary)
+          Text("Add a gauge with +").font(.ui(.caption)).foregroundStyle(.secondary)
         }
       }
     }
@@ -78,7 +78,7 @@ struct MainWindow: View {
         .buttonStyle(.borderless).help("New gauge")
         Spacer()
         Text(model.stale ? "Recorder overdue" : "Recording every 2 s")
-          .font(.caption).foregroundStyle(model.stale ? InstrumentTheme.warning : .secondary)
+          .font(.ui(.caption)).foregroundStyle(model.stale ? InstrumentTheme.warning : .secondary)
       }.padding(.horizontal, 12).padding(.vertical, 7)
     }
   }
@@ -184,7 +184,7 @@ struct MainWindow: View {
         if waiting && model.view != "Runs" {
           Button("Show Runs") { model.view = "Runs" }.controlSize(.small)
         }
-      }.font(.callout).padding(.horizontal, 14).padding(.vertical, 7)
+      }.font(.ui(.callout)).padding(.horizontal, 14).padding(.vertical, 7)
         .background((model.stale ? InstrumentTheme.warning : InstrumentTheme.waiting).opacity(0.12))
       Divider()
     }
@@ -408,7 +408,7 @@ struct MainWindow: View {
         Spacer()
         if !runs.contains(where: { $0.hooked == true }) {
           VStack(alignment: .trailing, spacing: 3) {
-            Text("Approval state needs agent hooks.").font(.caption).foregroundStyle(.secondary)
+            Text("Approval state needs agent hooks.").font(.ui(.caption)).foregroundStyle(.secondary)
             Button("Install Hooks…") { settings("Runs") }.controlSize(.small)
           }
         }
@@ -480,7 +480,7 @@ struct MainWindow: View {
       HStack(alignment: .top, spacing: 22) {
         if let capacity = r.diskCapacity, let free = r.diskFree, capacity > 0 {
           VStack(alignment: .leading, spacing: 4) {
-            Text(bytes(capacity - free) + " of " + bytes(capacity) + " used").font(.caption)
+            Text(bytes(capacity - free) + " of " + bytes(capacity) + " used").font(.ui(.caption))
               .monospacedDigit()
             // The glance panel's Folders graph: the table's folders as parts of the used space.
             StackBar(
@@ -574,8 +574,8 @@ struct Stat: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(title).font(.caption).foregroundStyle(.secondary)
-      Text(value).font(.system(size: 12, weight: .medium)).monospacedDigit()
+      Text(title).font(.ui(.caption)).foregroundStyle(.secondary)
+      Text(value).font(.ui(size: 12, weight: .medium)).monospacedDigit()
     }.accessibilityElement(children: .combine)
   }
 }
@@ -790,14 +790,14 @@ private struct FolderControls: View {
         }
       }.controlSize(.small)
       if let error = usage.error {
-        Text(error).font(.caption).foregroundStyle(InstrumentTheme.warning)
+        Text(error).font(.ui(.caption)).foregroundStyle(InstrumentTheme.warning)
       } else if let report = usage.displayed, usage.running == nil {
         Text(
           "Scanned " + report.date.formatted(date: .abbreviated, time: .shortened)
             + (report.skipped > 0
               ? " · \(report.skipped.formatted()) unreadable entries skipped" : "")
         )
-        .font(.caption).foregroundStyle(.secondary)
+        .font(.ui(.caption)).foregroundStyle(.secondary)
       }
     }.help(
       "Allocated space in readable folders. Shared APFS blocks can appear in more than one cloned file."

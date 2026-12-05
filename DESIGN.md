@@ -18,29 +18,29 @@ colors:
   separator-rule: "rgba(0, 0, 0, 0.10)"
 typography:
   headline:
-    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontFamily: "STK Bureau Sans, SF Pro, -apple-system, system-ui"
     fontSize: "17px"
     fontWeight: 600
     fontFeature: "tnum"
   title:
-    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontFamily: "STK Bureau Sans, SF Pro, -apple-system, system-ui"
     fontSize: "13px"
     fontWeight: 600
   body:
-    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontFamily: "STK Bureau Sans, SF Pro, -apple-system, system-ui"
     fontSize: "13px"
     fontWeight: 400
   value:
-    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontFamily: "STK Bureau Sans, SF Pro, -apple-system, system-ui"
     fontSize: "12px"
     fontWeight: 500
     fontFeature: "tnum"
   track-label:
-    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontFamily: "STK Bureau Sans, SF Pro, -apple-system, system-ui"
     fontSize: "11px"
     fontWeight: 500
   label:
-    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontFamily: "STK Bureau Sans, SF Pro, -apple-system, system-ui"
     fontSize: "10px"
     fontWeight: 400
     fontFeature: "tnum"
@@ -114,7 +114,7 @@ components:
 
 **Creative North Star: "The Instrument Rack"**
 
-GaugeMage is a native Mac instrument. It sits beside Activity Monitor, Xcode and Instruments, and iStat Menus, and it plays that category straight. Every surface uses system materials, system controls and the system font. Nothing is themed. The app has two containers. A compact glance panel hangs from the menu bar. A window holds a sidebar, a track area and a sortable table.
+GaugeMage is a native Mac instrument. It sits beside Activity Monitor, Xcode and Instruments, and iStat Menus, and it plays that category straight. Every surface uses system materials and system controls. Text is set in STK Bureau Sans, a narrow grotesque close to SF Pro. Nothing is themed. The app has two containers. A compact glance panel hangs from the menu bar. A window holds a sidebar, a track area and a sortable table.
 
 The build is dense, but it is simple. It shows more readings, not more controls. Tables use Activity Monitor density. Tracks share one 15 minute time axis, and one cursor scrubs every track and the table together. Color carries meaning, not decoration. One user-chosen accent draws data. Purple means an agent waits for you. Orange and red mean pressure.
 
@@ -125,7 +125,7 @@ Web-style cards, custom chrome and costume themes are out. An earlier set of nam
 - One data accent, chosen from System, Blue, Teal, Green and Graphite.
 - Purple for waiting, orange and red for pressure, gray for the second series.
 - Activity Monitor tables: bordered, alternating rows, small control size.
-- System type with monospaced digits for every value.
+- STK Bureau Sans with monospaced digits for every value.
 - One shared time axis and one playhead across all tracks.
 
 ## Colors
@@ -164,10 +164,10 @@ All colors are macOS system colors. They follow light and dark appearance and In
 ## Typography
 
 **Display Font:** none. GaugeMage has no display type.
-**Body Font:** SF Pro, the system font (Font.Design.default)
+**Body Font:** STK Bureau Sans in Book, Medium and Bold, bundled in Resources/Fonts. Semibold text uses Bold. Native controls (segmented pickers, the sidebar, tables, the toolbar and menu rows) and the menu bar readout keep SF Pro.
 **Label/Mono Font:** SF Mono only in the recipe editor, where the user edits JSON.
 
-**Character:** The system font at system sizes, as in Activity Monitor and Instruments. Values always use monospaced digits, so columns and live numbers do not jitter.
+**Character:** Bureau Sans at the macOS text style sizes, so it sits beside the native controls without a jump in size. It is narrower and tighter than SF Pro. Values always use monospaced digits, so columns and live numbers do not jitter. To return to SF Pro, run `defaults write org.gaugemage.app Typeface System` and relaunch.
 
 ### Hierarchy
 - **Headline** (600, 17 pt, monospaced digits): the main value in a glance panel header, such as CPU percent or the run count.
@@ -180,7 +180,7 @@ All colors are macOS system colors. They follow light and dark appearance and In
 ### Named Rules
 **The Steady Digits Rule.** Every number on screen uses monospaced digits.
 
-**The System Type Rule.** Use the system font and the system text styles. Do not add a custom face or a display size.
+**The One Face Rule.** Set app text with Font.ui, which draws Bureau Sans at the system text style sizes. Leave native controls and the menu bar readout in the system font. Do not add a second face or a display size.
 
 ## Layout
 
@@ -244,7 +244,7 @@ A row of Stat views on the bar material, as in Activity Monitor. Each Stat puts 
 A full width bar above the tracks, like the info bar in Mail. It shows only for an overdue recorder (orange, clock symbol) or a waiting run (purple, raised hand). It has a semibold finding, a secondary detail, an optional small button, and a 12 percent tint of the state color. When it shows, the window subtitle summarizes the pane instead of repeating the finding.
 
 ### Glance Panel
-A 340 pt panel in menu material that hangs from the clicked readout in the status item. A row of category tabs (Runs, CPU, Memory, Network, Disk) comes first. Each tab shows its name in 11 pt over its live value in 12 pt medium with monospaced digits. Each tab is as wide as its widest possible value, such as "99.9 GB free", plus an equal share of the room left. So values keep their full size, and the tabs hold still as numbers change. The value is tinted for waiting runs, memory pressure and low disk space. The panel opens on the clicked item's category, and the picked tab sits on a 10 percent label fill with a 6 pt radius. If runs wait, every tab but Runs leads with a waiting band under the tabs. It holds the run glyph, the agent and project (or the count) over the wait in purple caption text, and a small Open button that shows the runs in the window. The band has a 10 percent purple tint and an 8 pt radius. The header has a 13 pt semibold title, a 17 pt semibold value and a caption detail. A graph well or progress bar, one or two rows of Stats and up to five apps and agent runs follow. The list groups helper processes under their app and each agent run with its whole process tree. A last row names what the list leaves out, so the rows add up to the total. On Network the rows come from one per-process sample, with that sample's time and its own Total row. Link and process lists have a heading row with Down and Up over two right-aligned rate columns, so the rows carry no arrows. A mirrored chart in the panel labels the peak of each half at its oldest edge, and each half has its own scale. Each tab has a small segmented control above its graph that picks the graph style. CPU offers Cores, Heat map, Clusters and User & System. Cores is the default. It gives every core a tile with its number, its load now and a 60 second strip, in one row per cluster, labelled E, P1 and P2 as on the heat map. Memory offers Used, Pressure, Composition and Swap. Network offers Throughput, Links and Processes. Disk offers Activity, Reads & Writes and Folders. Runs offers List and Timeline. Pressure colors each sample by its level, in the data accent, orange or red. A chart with two or more series has a color key in its time caption. The styles of one tab share one height, so the rows below stay in place. The panel keeps the choice of each tab between launches. The window shows every style at once. History styles are tracks on its time axis. Moment styles, such as the core bars and the folder bar, sit in its summary bar and follow the cursor. Menu rows (Open GaugeMage, Settings, Quit GaugeMage) highlight in the macOS accent with white text, like menu items.
+A 340 pt panel in menu material that hangs from the clicked readout in the status item. A row of category tabs (Runs, CPU, Memory, Network, Disk) comes first. Each tab shows its name in 11 pt over its live value in 12 pt medium with monospaced digits. Each tab is as wide as its widest possible value, such as "99.9 GB free", plus an equal share of the room left. So values keep their full size, and the tabs hold still as numbers change. The value is tinted for waiting runs, memory pressure and low disk space. The panel opens on the clicked item's category. The tabs sit on a track with a 6 percent label fill and an 8 pt radius, so the row reads as one segmented control, as in Activity Monitor. The picked tab is a raised segment with a 6 pt radius: white in light mode, 16 percent white in dark mode, with a 1 pt shadow. Other tabs get a 5 percent fill on hover. If runs wait, every tab but Runs leads with a waiting band under the tabs. It holds the run glyph, the agent and project (or the count) over the wait in purple caption text, and a small Open button that shows the runs in the window. The band has a 10 percent purple tint and an 8 pt radius. The header has a 13 pt semibold title, a 17 pt semibold value and a caption detail. A graph well or progress bar, one or two rows of Stats and up to five apps and agent runs follow. The list groups helper processes under their app and each agent run with its whole process tree. A last row names what the list leaves out, so the rows add up to the total. On Network the rows come from one per-process sample, with that sample's time and its own Total row. Link and process lists have a heading row with Down and Up over two right-aligned rate columns, so the rows carry no arrows. A mirrored chart in the panel labels the peak of each half at its oldest edge, and each half has its own scale. Each tab has a small segmented control above its graph that picks the graph style. CPU offers Heat map, Cores, Clusters and User & System. Heat map is the default. Cores gives every core a tile with its number, its load now and a 60 second strip, in one row per cluster, labelled E, P1 and P2 as on the heat map. Memory offers Used, Pressure, Composition and Swap. Network offers Throughput, Links and Processes. Disk offers Activity, Reads & Writes and Folders. Runs offers List and Timeline. Pressure colors each sample by its level, in the data accent, orange or red. A chart with two or more series has a color key in its time caption. The styles of one tab share one height, so the rows below stay in place. The panel keeps the choice of each tab between launches. The window shows every style at once. History styles are tracks on its time axis. Moment styles, such as the core bars and the folder bar, sit in its summary bar and follow the cursor. Menu rows (Open GaugeMage, Settings, Quit GaugeMage) highlight in the macOS accent with white text, like menu items.
 
 ### Run Glyph
 One 18 pt wide slot per state, so names line up. A purple raised hand for approval and a purple speech bubble for a reply. A small filled circle in the accent for active and a small hollow secondary circle for idle. Ended runs show a tertiary stop circle.
@@ -264,11 +264,11 @@ The lower half of a saved gauge pane. A dense source table for process gauges, t
 - **Do** build every table with denseTable(), trailing aligned numbers and monospaced digits.
 - **Do** put every new track on the shared time axis, with the label color playhead.
 - **Do** show exact moments with stamp() and table dates with shortStamp().
-- **Do** use system controls, system materials and the system font.
+- **Do** use system controls and system materials, and set text with Font.ui.
 
 ### Don't:
 - **Do not** add orange, red, pink or purple to the accent choices.
 - **Do not** draw a second series in a state color.
 - **Do not** add cards, custom chrome, custom shadows or named themes.
-- **Do not** use a custom typeface or proportional digits for values.
+- **Do not** add another typeface or use proportional digits for values.
 - **Do not** bridge a gap in the samples with a line.

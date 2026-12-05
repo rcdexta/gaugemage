@@ -70,7 +70,7 @@ struct LatencyView: View {
         Toggle("Measure latency", isOn: $enabled)
         Spacer()
         if enabled, let measured {
-          Text(timeFormat.string(from: measured)).font(.caption).monospacedDigit()
+          Text(timeFormat.string(from: measured)).font(.ui(.caption)).monospacedDigit()
             .foregroundStyle(.secondary).accessibilityLabel("Last measured at " + timeFormat.string(from: measured))
         }
       }
@@ -78,10 +78,10 @@ struct LatencyView: View {
         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 2) {
           GridRow { Text("Gateway"); Text("1.1.1.1") }.foregroundStyle(.secondary)
           GridRow { Text(gateway); Text(remote) }.monospacedDigit()
-        }.font(.caption)
+        }.font(.ui(.caption))
       } else {
         Text("Ping the IPv4 gateway and 1.1.1.1 while this window is open.")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.ui(.caption)).foregroundStyle(.secondary)
       }
     }.task(id: enabled && !stale ? device : nil) {
       measured = nil

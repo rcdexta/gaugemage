@@ -123,7 +123,7 @@ struct NetworkTrace: View {
         Text("0")
         Spacer()
         Text("↑ " + rate(peak))
-      }.font(.caption2).foregroundStyle(skin.muted).frame(height: 95)
+      }.font(.ui(.caption2)).foregroundStyle(skin.muted).frame(height: 95)
     }.accessibilityElement(children: .ignore).accessibilityLabel(
       "Network history. Download above zero, upload below, on one scale.")
   }

@@ -69,7 +69,7 @@ struct TrackArea: View {
     VStack(spacing: 0) {
       HStack(spacing: 0) {
         Text(cursor.map { timeFormat.string(from: $0) } ?? "Live")
-          .font(.system(size: 11, weight: .medium)).monospacedDigit()
+          .font(.ui(size: 11, weight: .medium)).monospacedDigit()
           .foregroundStyle(cursor == nil ? Color.secondary : Color.primary)
           .frame(width: Self.header, alignment: .leading).padding(.leading, 10)
         Divider()
@@ -107,7 +107,7 @@ private struct Ruler: View {
           // Clock labels stay clear of the span label at the left and "now" at the right.
           if major && x > 56 && x + 64 < size.width {
             ctx.draw(
-              Text(String(timeFormat.string(from: date).prefix(5))).font(.system(size: 10))
+              Text(String(timeFormat.string(from: date).prefix(5))).font(.ui(size: 10))
                 .monospacedDigit().foregroundStyle(.secondary),
               at: CGPoint(x: x + 3, y: size.height / 2 - 1), anchor: .leading)
           }
@@ -120,7 +120,7 @@ private struct Ruler: View {
           ("now", size.width - 4, UnitPoint.trailing),
         ] {
           ctx.draw(
-            Text(label).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary),
+            Text(label).font(.ui(size: 10)).monospacedDigit().foregroundStyle(.secondary),
             at: CGPoint(x: x, y: size.height / 2 - 1), anchor: anchor)
         }
         if let cursor {
@@ -160,12 +160,12 @@ private struct TrackRow: View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 4) {
-          Text(track.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+          Text(track.title).font(.ui(size: 11, weight: .medium)).lineLimit(1)
           Spacer(minLength: 4)
-          Text(track.value).font(.system(size: 11)).monospacedDigit().lineLimit(1)
+          Text(track.value).font(.ui(size: 11)).monospacedDigit().lineLimit(1)
         }
         if let detail = track.detail {
-          Text(detail).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+          Text(detail).font(.ui(size: 10)).foregroundStyle(.secondary).lineLimit(1)
         }
         if !track.keys.isEmpty {
           // One line when the keys fit, otherwise two.
@@ -175,7 +175,7 @@ private struct TrackRow: View {
               keys(Array(track.keys.prefix(2)))
               keys(Array(track.keys.dropFirst(2)))
             }
-          }.font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+          }.font(.ui(size: 10)).foregroundStyle(.secondary).lineLimit(1)
         }
       }.padding(.horizontal, 10).frame(width: TrackArea.header, alignment: .leading)
       Divider()
@@ -298,7 +298,7 @@ struct TrackCanvas: View {
       // Bank labels sit on small plates at the oldest edge, so the newest samples stay clear.
       for (label, mid) in labels {
         let text = ctx.resolve(
-          Text(label).font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.secondary))
+          Text(label).font(.ui(size: 9, weight: .semibold)).foregroundStyle(Color.secondary))
         let s = text.measure(in: size)
         let plate = CGRect(x: 2, y: mid - s.height / 2, width: s.width + 6, height: s.height)
         ctx.fill(

@@ -15,6 +15,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--hook" {
     exit(1)
   }
 } else {
+  Typeface.register()
   let app = NSApplication.shared
   let delegate = AppDelegate()
   app.delegate = delegate
