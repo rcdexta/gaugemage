@@ -45,4 +45,12 @@ open .build/site/index.html
 
 The script packages the current Git commit and writes the landing page, DMG, and app source ZIP to `.build/site/`. The DMG contains an ad hoc–signed app. Test the package you intend to distribute by mounting it, checking the app version, and opening it on a supported Mac. See the README for installer details.
 
+## Publish a release
+
+1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in Info.plist, commit, and push `main` to the `pages` remote.
+2. Run `./scripts/build-site`. Mount `.build/site/GaugeMage.dmg` and check the app version.
+3. Run `./scripts/publish-site`. It publishes `.build/site` to `gh-pages` and waits until gaugemage.app serves the same DMG.
+
+The DMG is signed ad hoc. Developer ID signing and notarization wait for an Apple developer account.
+
 For a bug report, include the Mac model or chip, macOS version, GaugeMage version, pane or window, and steps to reproduce. Share relevant readings with process names, device names, and paths redacted as needed. Keep changes focused so the behavior and test evidence are easy to review.

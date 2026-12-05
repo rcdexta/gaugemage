@@ -10,4 +10,4 @@ Rules the tests cannot check:
 - Reuse the existing formatting, track and table components.
 - After a UI change, render the panels offscreen in light and dark: `swift build`, then `GAUGEMAGE_SNAPSHOT=<folder> .build/debug/GaugeMage`, and again with `GAUGEMAGE_SNAPSHOT_DARK=1`.
 
-Read README.md for product behavior, DESIGN.md for the design system, PRODUCT.md for product principles, CONTRIBUTE.md for smoke checks and packaging, and claude.rc/handoff.md for the release steps and open follow-ups.
+Read README.md for product behavior, DESIGN.md for the design system, PRODUCT.md for product principles, CONTRIBUTE.md for smoke checks and releases, and claude.rc/handoff.md for open follow-ups.
