@@ -9,14 +9,14 @@ GaugeMage is a native Mac menu bar monitor for Apple Silicon and macOS 14 or lat
 
 ## State at handoff
 
-Verified December 1, 2026, Pacific time.
+Verified December 4, 2026, Pacific time.
 
 | Surface | State |
 | :--- | :--- |
-| Installed app | GaugeMage 0.2.0 runs from `~/Applications/GaugeMage.app`. The UI and sampler were both running and the sampler was writing fresh history. |
-| Development | Work from `main` in the GaugeMage checkout. `main` holds the 0.2.0 release, and it is pushed to the `pages` remote. |
+| Installed app | GaugeMage 0.2.1 runs from `~/Applications/GaugeMage.app`. The UI and sampler were both running and the sampler was writing fresh history. |
+| Development | Work from `main` in the GaugeMage checkout. `main` holds the 0.2.1 release, and it is pushed to the `pages` remote. |
 | Local landing page | `.build/site/index.html`. The header leads with Download for Mac. The preview switches between the CPU, agent runs and Network panels, the window, the chip meter and Settings, in light and dark. |
-| Public GitHub | `rcdexta/gaugemage` uses `main` for the app source and `gh-pages` for the site, installer, and app source ZIP. The prior public preview DMG at `6349ccb` mounted as **0.1.2**. The public site, DMG and source ZIP carry 0.2.0. |
+| Public GitHub | `rcdexta/gaugemage` uses `main` for the app source and `gh-pages` for the site, installer, and app source ZIP. The prior public preview DMG at `6349ccb` mounted as **0.1.2**. The public site, DMG and source ZIP carry 0.2.1. The app sets its text in STK Bureau Sans, bundled in `Resources/Fonts`. |
 | Custom domain | GitHub Pages serves `gaugemage.app` with HTTPS enforced. The certificate covers the apex and `www`. It was approved on December 1, 2026 and expires on March 1, 2027. GitHub renews it automatically. |
 
 The three docs for getting underway are the [README](../README.md), the [contribution guide](../CONTRIBUTE.md), and the [agent guide](../AGENTS.md). [Public repository](https://github.com/rcdexta/gaugemage) · [Current preview installer](https://raw.githubusercontent.com/rcdexta/gaugemage/refs/heads/gh-pages/GaugeMage.dmg)
