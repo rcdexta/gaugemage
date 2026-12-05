@@ -7,7 +7,7 @@ function updateMeter() {
   const image = "media/" + surface.value + "-" + look.value + ".webp";
   meter.src = image;
   meter.alt = title + ". " + {
-    "panel-cpu": "Two runs waiting for you, a tile for every core with its last minute, cluster clock speeds, and the busiest apps and agent runs.",
+    "panel-cpu": "A run waiting for your reply, a heat map of every core, cluster clock speeds, and the busiest apps and agent runs.",
     "panel-runs": "Claude Code and Codex runs with their CPU and memory, two of them waiting for you.",
     "panel-network": "Throughput, active links, and traffic by process and agent run.",
     window: "Every core, each cluster, total CPU and the GPU on one time axis, above the process table.",
