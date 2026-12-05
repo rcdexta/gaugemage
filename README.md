@@ -71,6 +71,8 @@ The recorder can continue when the UI stalls and macOS still schedules it. After
 
 In the CPU pane, choose **What Happened Just Now?** for the last minute of recorder delay, memory pressure, swap-outs, disk reads and writes, thermal state, and CPU. Scrubbing freezes the minute and shows the leading measured CPU processes at that time. Blank slots indicate missing readings. A delayed recorder tick measures how late its sampling loop ran. Swap-outs are pages per second.
 
+The Network glance lists your processes that accept TCP connections from other machines, with their ports, the agent run that started each one, and the macOS application firewall state. It runs `lsof` and `socketfilterfw` every 10 seconds while the tab is open. Listeners on loopback only are counted, not listed. `lsof` cannot see processes of other users, and the results stay out of the journal.
+
 In the live Network pane, **Measure latency** opts into numeric IPv4 pings to the current gateway and Cloudflare’s 1.1.1.1. GaugeMage repeats the pair after 15 seconds while the window shows that pane. The results are live and stay out of the journal. Some networks filter ping.
 
 ## Contribute

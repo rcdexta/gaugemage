@@ -92,6 +92,8 @@
       let wait = Double(ProcessInfo.processInfo.environment["GAUGEMAGE_SNAPSHOT_WAIT"] ?? "") ?? 7
       Task { @MainActor in
         try? await Task.sleep(for: .seconds(wait))
+        // Offscreen views never start their tasks, so the Network tab gets a real check up front.
+        ListeningPorts.last = await OpenPorts.check(runs: Set((model.latest?.runs ?? []).map(\.pid)))
         for step in steps {
           step()
           try? await Task.sleep(for: .milliseconds(800))

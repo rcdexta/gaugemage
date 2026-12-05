@@ -296,6 +296,7 @@ struct GlanceView: View {
           Stat("Peak ↑", rate(recent.compactMap(\.tx).max())).help("Highest in the last 15 minutes")
         }
         trafficLists(r, style)
+        ListeningPorts(runs: r.runs ?? [])
       }
     case "Disk Space":
       VStack(alignment: .leading, spacing: 8) {
