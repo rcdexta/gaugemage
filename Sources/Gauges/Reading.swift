@@ -37,6 +37,8 @@ struct Reading: Codable, Identifiable {
     return "network"
   }
   var traffic: TrafficSample? = nil
+  /// Why per-process traffic is unavailable. nil when nettop works, and in older recordings.
+  var trafficFailure: String? = nil
   var external: [String: Double]? = nil
   var recorderDelayDate: Date? = nil
   var recorderDelay: Double? = nil, swapOutPagesPerSecond: Double? = nil

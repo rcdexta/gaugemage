@@ -391,7 +391,10 @@ struct GlanceView: View {
         rates(link.down, link.up)
       }.font(.ui(.callout))
     }
-    if style != "Processes", let sample = r.traffic, !sample.rows.isEmpty {
+    if style != "Processes", let failure = r.trafficFailure {
+      Text("Processes").font(.ui(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
+      Text("Per-process traffic unavailable: " + failure).font(.ui(.callout)).foregroundStyle(.secondary)
+    } else if style != "Processes", let sample = r.traffic, !sample.rows.isEmpty {
       let shown = Array(sample.rows.prefix(5))
       rateHeading("Processes at " + timeFormat.string(from: sample.date))
       ForEach(shown) { row in
@@ -587,10 +590,15 @@ struct GlanceView: View {
           }, timeline, height: height, keys: keys)
       }
     case "Processes":
-      TrafficBars(
-        rows: (r.traffic?.rows ?? []).sorted { $0.down + $0.up > $1.down + $1.up },
-        runs: r.runs ?? [], skin: skin
-      ).frame(height: height + 14, alignment: .top)
+      if let failure = r.trafficFailure {
+        Text("Per-process traffic unavailable: " + failure).font(.ui(.callout)).foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, minHeight: height + 14, maxHeight: height + 14)
+      } else {
+        TrafficBars(
+          rows: (r.traffic?.rows ?? []).sorted { $0.down + $0.up > $1.down + $1.up },
+          runs: r.runs ?? [], skin: skin
+        ).frame(height: height + 14, alignment: .top)
+      }
     default:
       well(
         .mirrored(

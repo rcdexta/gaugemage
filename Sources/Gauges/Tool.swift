@@ -12,18 +12,19 @@ enum Tool {
   ) -> Result<Output, Failure> {
     assert(!Thread.isMainThread, "Tool.run blocks. Call it off the main thread.")
     let process = Process(), pipe = Pipe()
+    let name = URL(fileURLWithPath: path).lastPathComponent
     process.executableURL = URL(fileURLWithPath: path)
     process.arguments = arguments
     if let environment { process.environment = environment }
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice
-    do { try process.run() } catch { return .failure(Failure(reason: path + " could not start")) }
+    do { try process.run() } catch { return .failure(Failure(reason: name + " could not start")) }
     let stop = DispatchWorkItem { if process.isRunning { process.terminate() } }
     DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: stop)
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     stop.cancel()
-    if process.terminationReason == .uncaughtSignal { return .failure(Failure(reason: path + " timed out")) }
+    if process.terminationReason == .uncaughtSignal { return .failure(Failure(reason: name + " timed out")) }
     return .success(Output(status: process.terminationStatus, text: String(decoding: data, as: UTF8.self)))
   }
 }

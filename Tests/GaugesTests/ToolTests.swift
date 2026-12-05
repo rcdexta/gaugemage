@@ -23,7 +23,21 @@ final class ToolTests: XCTestCase {
   }
 
   func testFailuresAreValues() {
-    XCTAssertEqual(run("/nonexistent/tool", []), .failure(Tool.Failure(reason: "/nonexistent/tool could not start")))
-    XCTAssertEqual(run("/bin/sleep", ["5"], timeout: 0.3), .failure(Tool.Failure(reason: "/bin/sleep timed out")))
+    XCTAssertEqual(run("/nonexistent/tool", []), .failure(Tool.Failure(reason: "tool could not start")))
+    XCTAssertEqual(run("/bin/sleep", ["5"], timeout: 0.3), .failure(Tool.Failure(reason: "sleep timed out")))
+  }
+}
+
+final class TrafficFailureTests: XCTestCase {
+  func testAFailedNettopIsReportedNotSilent() {
+    let sampler = TrafficSampler(nettop: "/nonexistent/nettop")
+    let reported = expectation(description: "failure reported")
+    DispatchQueue.global().async {
+      for _ in 0..<50 where sampler.failure() == nil { Thread.sleep(forTimeInterval: 0.05) }
+      reported.fulfill()
+    }
+    wait(for: [reported], timeout: 5)
+    XCTAssertEqual(sampler.failure(), "nettop could not start")
+    XCTAssertNil(sampler.latest(), "No sample is invented when nettop fails.")
   }
 }

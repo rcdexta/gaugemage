@@ -461,7 +461,10 @@ struct MainWindow: View {
         Stat("Default route", r.routeLabel ?? r.networkLabel)
         Stat("Received", bytes(r.received))
         Stat("Sent", bytes(r.sent))
-        Stat("Per-process sample", r.traffic.map { timeFormat.string(from: $0.date) } ?? "—")
+        Stat(
+          "Per-process sample",
+          r.trafficFailure == nil ? r.traffic.map { timeFormat.string(from: $0.date) } ?? "—" : "Unavailable"
+        ).help(r.trafficFailure ?? "")
         // The glance panel's Everything else row: traffic the table does not explain.
         Stat(
           "Unlisted ↓",

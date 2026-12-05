@@ -16,8 +16,12 @@ struct TrafficSample: Codable {
 final class TrafficSampler {
   private let lock = NSLock(), queue = DispatchQueue(label: "GaugeMage.traffic", qos: .utility)
   private var cached: TrafficSample?, previous = [String: (Double, Double)](), previousTime = Date()
+  /// Why the last nettop run failed. nil after a run that worked.
+  private var failed: String?
   private var timer: DispatchSourceTimer?
-  init() {
+  private let nettop: String
+  init(nettop: String = "/usr/bin/nettop") {
+    self.nettop = nettop
     let t = DispatchSource.makeTimerSource(queue: queue)
     t.schedule(deadline: .now(), repeating: 8, leeway: .milliseconds(500))
     t.setEventHandler { [weak self] in self?.collect() }
@@ -29,10 +33,21 @@ final class TrafficSampler {
     defer { lock.unlock() }
     return cached
   }
+  func failure() -> String? {
+    lock.lock()
+    defer { lock.unlock() }
+    return failed
+  }
   private func collect() {
     let arguments = ["-P", "-L", "1", "-x", "-n", "-t", "external", "-J", "bytes_in,bytes_out"]
-    guard case .success(let nettop) = Tool.run("/usr/bin/nettop", arguments, timeout: 4), nettop.status == 0
-    else { return }
+    let result = Tool.run(nettop, arguments, timeout: 4)
+    lock.lock()
+    switch result {
+    case .failure(let f): failed = f.reason
+    case .success(let run): failed = run.status == 0 ? nil : "nettop exited with status \(run.status)"
+    }
+    lock.unlock()
+    guard case .success(let nettop) = result, nettop.status == 0 else { return }
     let now = Date()
     let dt = now.timeIntervalSince(previousTime)
     var next = [String: (Double, Double)]()

@@ -172,7 +172,7 @@ final class Sampler {
       sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
       defaultDevice: defaultDevice, clusterMHz: clusterMHz,
-      traffic: flows, external: files.latest(), swapOutPagesPerSecond: swapRate,
+      traffic: flows, trafficFailure: traffic.failure(), external: files.latest(), swapOutPagesPerSecond: swapRate,
       pressurePercent: memoryPressurePercent(),
       runs: runReadings, diskCapacity: capacity, diskFree: free,
       diskRead: diskR,
