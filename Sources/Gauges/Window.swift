@@ -793,7 +793,7 @@ private struct FolderControls: View {
         Text(error).font(.ui(.caption)).foregroundStyle(InstrumentTheme.warning)
       } else if let report = usage.displayed, usage.running == nil {
         Text(
-          "Scanned " + report.date.formatted(date: .abbreviated, time: .shortened)
+          "Scanned " + stamp(report.date)
             + (report.skipped > 0
               ? " · \(report.skipped.formatted()) unreadable entries skipped" : "")
         )

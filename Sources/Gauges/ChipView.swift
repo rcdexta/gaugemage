@@ -292,7 +292,7 @@ struct ChipView: View {
               // Idle cores step back, so the loaded ones stand out at a glance.
               let idle = reading.cores[id] < 5
               Text(whole(reading.cores[id])).font(
-                .system(size: mini ? 10 : 12, weight: idle ? .regular : .semibold)
+                .ui(size: mini ? 10 : 12, weight: idle ? .regular : .semibold)
               )
               .monospacedDigit().foregroundStyle(idle ? skin.muted : muted)
             }.padding(.horizontal, mini ? 1 : 3)
