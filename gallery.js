@@ -9,7 +9,7 @@ function updateMeter() {
   meter.alt = title + ". " + {
     "panel-cpu": "A run waiting for your reply, a heat map of every core, cluster clock speeds, and the busiest apps and agent runs.",
     "panel-runs": "Claude Code and Codex runs with their CPU and memory, two of them waiting for you.",
-    "panel-network": "Throughput, active links, and traffic by process and agent run.",
+    "panel-network": "Throughput, active links, traffic by process and agent run, and the processes open to other machines.",
     window: "Every core, each cluster, total CPU and the GPU on one time axis, above the process table.",
     chip: "Per-core CPU activity and GPU load on an M4 Max, in a floating window.",
     settings: "Appearance and accent color."
