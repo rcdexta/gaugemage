@@ -39,19 +39,11 @@ enum EchoResult: Equatable {
     // The utility queue owns the bounded system ping, independently of UI and sampler.
     await withCheckedContinuation { continuation in
       DispatchQueue.global(qos: .utility).async {
-        let ping = Process(), pipe = Pipe()
-        ping.executableURL = URL(fileURLWithPath: "/sbin/ping")
-        ping.arguments = ["-n", "-c", "1", "-t", "2", "-W", "1000", "-b", device, target]
-        ping.environment = ["LC_ALL": "C"]
-        ping.standardOutput = pipe
-        ping.standardError = FileHandle.nullDevice
-        do {
-          try ping.run()
-          let data = pipe.fileHandleForReading.readDataToEndOfFile()
-          ping.waitUntilExit()
-          continuation.resume(returning: parse(String(decoding: data, as: UTF8.self),
-                                               status: ping.terminationStatus))
-        } catch { continuation.resume(returning: .unavailable) }
+        let arguments = ["-n", "-c", "1", "-t", "2", "-W", "1000", "-b", device, target]
+        switch Tool.run("/sbin/ping", arguments, environment: ["LC_ALL": "C"]) {
+        case .success(let ping): continuation.resume(returning: parse(ping.text, status: ping.status))
+        case .failure: continuation.resume(returning: .unavailable)
+        }
       }
     }
   }

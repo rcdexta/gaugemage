@@ -92,6 +92,15 @@ final class SourceRulesTests: XCTestCase {
       "Show a moment with stamp(), a table date with shortStamp() and a clock time with timeFormat, so every age reads the same way.")
   }
 
+  func testToolsRunThroughTool() {
+    let found = lines(
+      matching: #"\bProcess\(\)"#, skip: ["Tool.swift"],
+      allow: [("Model.swift", "let proc = Process()"), ("Wishes.swift", "let proc = Process()")])  // Long-running children.
+    XCTAssertEqual(
+      found, [],
+      "Run command-line tools with Tool.run. It returns a failure as a value, so a failed read can show as unavailable instead of as an empty or safe result.")
+  }
+
   func testRecorderFilesStayFreeOfTheUI() {
     for (file, lines) in Self.sources where ["Sampler.swift", "Reading.swift"].contains(file) {
       XCTAssertFalse(

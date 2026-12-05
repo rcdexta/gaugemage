@@ -30,24 +30,14 @@ final class TrafficSampler {
     return cached
   }
   private func collect() {
-    let p = Process()
-    let pipe = Pipe()
-    p.executableURL = URL(fileURLWithPath: "/usr/bin/nettop")
-    p.arguments = ["-P", "-L", "1", "-x", "-n", "-t", "external", "-J", "bytes_in,bytes_out"]
-    p.standardOutput = pipe
-    p.standardError = FileHandle.nullDevice
-    do { try p.run() } catch { return }
-    let timeout = DispatchWorkItem { if p.isRunning { p.terminate() } }
-    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 4, execute: timeout)
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
-    timeout.cancel()
-    guard p.terminationStatus == 0 else { return }
+    let arguments = ["-P", "-L", "1", "-x", "-n", "-t", "external", "-J", "bytes_in,bytes_out"]
+    guard case .success(let nettop) = Tool.run("/usr/bin/nettop", arguments, timeout: 4), nettop.status == 0
+    else { return }
     let now = Date()
     let dt = now.timeIntervalSince(previousTime)
     var next = [String: (Double, Double)]()
     var rows = [TrafficRow]()
-    for line in String(decoding: data, as: UTF8.self).split(separator: "\n").dropFirst() {
+    for line in nettop.text.split(separator: "\n").dropFirst() {
       let fields = line.split(separator: ",", omittingEmptySubsequences: false)
       guard fields.count >= 3, let rx = Double(fields[fields.count - 3]),
         let tx = Double(fields[fields.count - 2])
