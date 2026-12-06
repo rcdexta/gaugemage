@@ -202,6 +202,7 @@ private struct TrackRow: View {
 struct TrackCanvas: View {
   let kind: Track.Kind, timeline: Timeline
   var cursor: Date? = nil
+  @Environment(\.displayScale) private var scale
 
   var body: some View {
     Canvas { ctx, size in
@@ -280,9 +281,13 @@ struct TrackCanvas: View {
         HeatLayout.laneGap * CGFloat(max(0, count - order.count))
         + HeatLayout.groupGap * CGFloat(order.count - 1)
       let lane = max(1, (size.height - 2 * HeatLayout.pad - gaps) / CGFloat(max(1, count)))
-      // Whole blocks of about 9 pt, so load reads as steps rather than a fine comb.
-      let columns = max(1, Int((size.width / HeatLayout.block).rounded()))
-      let block = size.width / CGFloat(columns)
+      // Square time blocks a point apart, like the lanes, so each block reads on its own. They
+      // count back from "now" at the right edge on whole pixels, so every block is the same size.
+      let gap = HeatLayout.laneGap
+      let block = lane + gap
+      let right = (size.width * scale).rounded() / max(1, scale)
+      let columns = max(1, Int(((right + gap) / block).rounded(.up)))
+      let origin = right + gap - CGFloat(columns) * block
       var y = HeatLayout.pad
       var labels = [(String, CGFloat)]()
       for (g, ids) in order.enumerated() {
@@ -296,9 +301,10 @@ struct TrackCanvas: View {
             guard let v else { continue }
             let start = i > 0 && !timeline.breaks(i) ? x(i - 1) : x(i) - 2
             let end = x(i)
-            var k = max(0, Int(start / block))
-            while k < columns, CGFloat(k) * block < end {
-              let overlap = min(end, CGFloat(k + 1) * block) - max(start, CGFloat(k) * block)
+            var k = max(0, Int(((start - origin) / block).rounded(.down)))
+            while k < columns, origin + CGFloat(k) * block < end {
+              let left = origin + CGFloat(k) * block
+              let overlap = min(end, left + block) - max(start, left)
               if overlap > 0 {
                 sum[k] += v * overlap
                 covered[k] += overlap
@@ -308,8 +314,7 @@ struct TrackCanvas: View {
           }
           // A block with less than half its time recorded stays empty, so gaps stay visible.
           for k in 0..<columns where covered[k] >= block / 2 {
-            let left = (CGFloat(k) * block).rounded()
-            let rect = CGRect(x: left, y: y, width: (CGFloat(k + 1) * block).rounded() - left, height: lane)
+            let rect = CGRect(x: origin + CGFloat(k) * block, y: y, width: lane, height: lane)
             // Load bands read apart at a glance, where a smooth fade blurs moderate and busy cores.
             ctx.fill(Path(rect), with: .color(color.opacity(HeatBand.opacity(sum[k] / covered[k]))))
           }

@@ -93,10 +93,9 @@ enum HeatBand {
   }
 }
 
-/// The heat map grid: 5 pt lanes a point apart, banks 3 pt apart, and blocks about 9 pt wide.
+/// The heat map grid: square 3.5 pt blocks a point apart, and banks 3 pt apart.
 enum HeatLayout {
-  static let lane: CGFloat = 5, laneGap: CGFloat = 1, groupGap: CGFloat = 3, pad: CGFloat = 4
-  static let block: CGFloat = 9
+  static let lane: CGFloat = 3.5, laneGap: CGFloat = 1, groupGap: CGFloat = 3, pad: CGFloat = 4
   /// The height that gives every core a full lane.
   static func height(_ cores: Int) -> CGFloat {
     let groups = max(1, HeatGroup.banks(cores).count)

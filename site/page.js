@@ -75,7 +75,9 @@
   const dnN = (t) => clamp(0.07 + 0.06 * Math.abs(Math.sin(t * 0.7)) + 0.85 * Math.pow(Math.max(0, Math.sin(t * 0.23)), 24));
   const upN = (t) => clamp(0.04 + 0.05 * Math.abs(Math.sin(t * 0.5 + 1)) + 0.7 * Math.pow(Math.max(0, Math.sin(t * 0.31 + 2)), 20));
 
-  const heroHeat = buildHeat($("#hero-heat"), 40);
+  // 2-second samples, one per square block: 3.5 px squares a pixel apart fill the 358 px graph.
+  const SPAN = 80;
+  const heroHeat = buildHeat($("#hero-heat"), SPAN);
   const heroTotA = $("#hero-tot-a"), heroTotL = $("#hero-tot-l");
 
   // Cores, Clusters and User & System, drawn like the app's own CPU panel.
@@ -101,15 +103,15 @@
     clsGrid.appendChild(make("span", "", GNAMES[label]));
     const val = clsGrid.appendChild(make("span"));
     const well = clsGrid.appendChild(make("div", "well"));
-    const [s, paths] = svg("0 0 39 100", ["fill", "stroke"]);
+    const [s, paths] = svg(`0 0 ${SPAN - 1} 100`, ["fill", "stroke"]);
     well.appendChild(s);
     return { a, b, val, area: paths[0], line: paths[1] };
   });
-  clsGrid.appendChild(make("div", "axis")).append(make("span", "", "−80 s"), make("span", "", "now"));
+  clsGrid.appendChild(make("div", "axis")).append(make("span", "", "−2 min"), make("span", "", "now"));
 
   const usEl = $('[data-graph="us"]');
   const usWell = usEl.appendChild(make("div", "well us"));
-  const [usSvg, usPaths] = svg("0 0 39 100", ["fill", "stroke", "fill sys", "stroke sys2"]);
+  const [usSvg, usPaths] = svg(`0 0 ${SPAN - 1} 100`, ["fill", "stroke", "fill sys", "stroke sys2"]);
   usWell.appendChild(usSvg);
   const usAxis = usEl.appendChild(make("div", "axis"));
   const usKeys = make("span", "keys");
@@ -117,7 +119,7 @@
   userKey.append(make("i", "k-busy"), "User");
   const sysKey = usKeys.appendChild(make("span", "key"));
   sysKey.append(make("i", "k-sys"), "System");
-  usAxis.append(make("span", "", "−80 s"), usKeys, make("span", "", "now"));
+  usAxis.append(make("span", "", "−2 min"), usKeys, make("span", "", "now"));
 
   let style = "heat";
   for (const b of $$(".seg button[data-style]")) {
@@ -131,8 +133,8 @@
 
   function drawStyle(t) {
     if (style === "heat") {
-      heroHeat.forEach((row, ci) => row.forEach((cell, j) => { cell.style.background = step4(lv(ci, t - 39 + j)); }));
-      const pts = range(40).map((j) => (92 - total(t - 39 + j) * 110).toFixed(1));
+      heroHeat.forEach((row, ci) => row.forEach((cell, j) => { cell.style.background = step4(lv(ci, t - (SPAN - 1) + j)); }));
+      const pts = range(SPAN).map((j) => (92 - total(t - (SPAN - 1) + j) * 110).toFixed(1));
       heroTotL.setAttribute("d", linePath(pts));
       heroTotA.setAttribute("d", areaPath(pts));
     } else if (style === "cores") {
@@ -143,13 +145,13 @@
     } else if (style === "clusters") {
       for (const c of clusterRows) {
         c.val.textContent = pct0(avgL(c.a, c.b, t));
-        const pts = range(40).map((j) => y(avgL(c.a, c.b, t - 39 + j)));
+        const pts = range(SPAN).map((j) => y(avgL(c.a, c.b, t - (SPAN - 1) + j)));
         c.line.setAttribute("d", linePath(pts));
         c.area.setAttribute("d", areaPath(pts));
       }
     } else {
-      const all = range(40).map((j) => y(total(t - 39 + j)));
-      const sys = range(40).map((j) => { const tt = t - 39 + j; return y(total(tt) * sysShare(tt)); });
+      const all = range(SPAN).map((j) => y(total(t - (SPAN - 1) + j)));
+      const sys = range(SPAN).map((j) => { const tt = t - (SPAN - 1) + j; return y(total(tt) * sysShare(tt)); });
       usPaths[0].setAttribute("d", areaPath(all));
       usPaths[1].setAttribute("d", linePath(all));
       usPaths[2].setAttribute("d", areaPath(sys));
@@ -245,12 +247,22 @@
     gpu: [histArea(series.gpu), histLine(series.gpu)], rec: [histLine(series.rec)],
   };
   for (const [k, ds] of Object.entries(trackPaths)) $$(`[data-track="${k}"] path`).forEach((p, i) => p.setAttribute("d", ds[i]));
-  const histCells = buildHeat($("#hist-heat"), 75);
-  histCells.forEach((row, c) => row.forEach((cell, col) => {
-    let s = 0, miss = false;
-    for (let k = col * 6; k < col * 6 + 6; k++) { if (gaps.has(k)) miss = true; s += cores[c][k]; }
-    cell.style.background = step4(miss ? -1 : s / 6);
-  }));
+  // Square blocks a pixel apart, counted back from "now": as many as the track holds, each the
+  // mean of its samples.
+  const histHeat = $("#hist-heat");
+  let histCols = 0;
+  function drawHistHeat() {
+    const cols = Math.max(1, Math.ceil((histHeat.clientWidth + 1) / 4.5));
+    if (cols === histCols) return;
+    histCols = cols;
+    histHeat.replaceChildren();
+    buildHeat(histHeat, cols).forEach((row, c) => row.forEach((cell, col) => {
+      const a = Math.floor((col * N) / cols), b = Math.max(a + 1, Math.floor(((col + 1) * N) / cols));
+      let s = 0, miss = false;
+      for (let k = a; k < b; k++) { if (gaps.has(k)) miss = true; s += cores[c][k]; }
+      cell.style.background = step4(miss ? -1 : s / (b - a));
+    }));
+  }
 
   const PROCS = [
     ["rustc", (h) => 0.4 + 31 * h, (h) => Math.round(380 + 900 * h) + " MB", "48236", "Claude Code · api"],
@@ -377,6 +389,7 @@
         view.style.zoom = w >= D ? "" : (w / D).toFixed(4);
       }
     }
+    drawHistHeat();
   }
   if ("ResizeObserver" in window) {
     const ro = new ResizeObserver(fit);

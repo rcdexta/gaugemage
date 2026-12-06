@@ -196,8 +196,8 @@ a.warn-link:hover { color: #FFD08A; }
 .well { border-radius: 6px; background: rgba(0,0,0,0.32); overflow: hidden; }
 .heat { padding: 4px 0; display: flex; flex-direction: column; gap: 3px; }
 .hg { position: relative; display: flex; flex-direction: column; gap: 1px; }
-.hl { display: flex; height: 5px; }
-.hl i { flex: 1 1 0; min-width: 0; }
+.hl { display: flex; justify-content: flex-end; height: 3.5px; gap: 1px; overflow: hidden; }
+.hl i { flex: none; width: 3.5px; }
 .hg b { position: absolute; top: 1px; left: 6px; padding: 0 4px; border-radius: 3px; background: rgba(28,28,30,0.88); font-size: 12px; line-height: 14px; font-weight: 600; color: var(--m-soft); }
 .total { height: 54px; }
 svg.fit, .total svg { display: block; width: 100%; height: 100%; }
@@ -333,7 +333,7 @@ button.chev:hover { background: rgba(255,255,255,0.08); }
 .track-head b { font-weight: 700; }
 .track-t { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--m-txt); }
 .track-t .light { font-weight: 400; }
-.track-k .keys { flex-wrap: wrap; gap: 2px 8px; }
+.track-k .keys { display: grid; grid-template-columns: repeat(2, max-content); gap: 2px 8px; }
 .track-axis { position: relative; padding: 7px 10px; display: flex; justify-content: space-between; font-size: 12px; color: var(--m-3); }
 .caret { position: absolute; bottom: -1px; transform: translateX(-50%); width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--m-txt); }
 .track-g { position: relative; padding: 6px 0; }
