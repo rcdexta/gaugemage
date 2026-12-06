@@ -1,79 +1,593 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f6f3">
-  <meta name="description" content="GaugeMage is a native Apple silicon menu bar monitor. See which apps and Claude Code or Codex runs are using your Mac, and look back at a slowdown.">
-  <title>GaugeMage for Mac</title>
-  <link rel="icon" href="media/gauge.png">
-  <link rel="stylesheet" href="style.css">
-  <script src="gallery.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0A0C0B">
+<meta name="description" content="GaugeMage is a native menu bar monitor for Apple silicon Macs. See which apps and coding agents use your CPU, memory and network, which ports your Mac exposes, and what happened in the last 15 minutes.">
+<title>GaugeMage: the Hacker's Mac System Monitor</title>
+<link rel="icon" href="media/gauge.png">
+<link rel="preload" href="fonts/JetBrainsMono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="page.js" defer></script>
 </head>
 <body>
-  <header>
-    <a class="brand" href="#top"><img src="media/gauge.png" alt="" width="40" height="40">GaugeMage</a>
-    <nav aria-label="Page navigation"><a href="#runs">Agent runs</a><a href="#history">History</a><a href="#install">Installation</a><a class="source" href="GaugeMage-source.zip" download>Source ↓</a></nav>
-    <a class="download" href="GaugeMage.dmg" download>Download for Mac <span aria-hidden="true">↓</span></a>
-  </header>
-  <main id="top">
-    <section class="desktop" aria-labelledby="title">
-      <div class="hero-copy">
-        <h1 id="title">What’s keeping your Mac busy?</h1>
-        <p>Click a reading in your menu bar to see which apps and agent runs are using the CPU, memory, network and disk. Open the window to look back at a slowdown.</p>
-        <small>Apple silicon · macOS 14+<br><a href="#install">Unnotarized preview</a></small>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M3.5 16.5a8.5 8.5 0 1 1 17 0"/><path d="M12 16.5l4.2-5.2"/><circle cx="12" cy="16.5" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+  <symbol id="i-bubble" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-runs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 17v3M11 17v3M15 17v3M19 17v3M7 10v4M11 10v4M15 10v4"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l3-8h8l3 8M7 16.5h.01"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-float" viewBox="0 0 24 20"><rect x="2" y="2" width="20" height="14" rx="2.5"/><rect x="12" y="9" width="8" height="5" rx="1"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#top"><svg class="ic brand-ic"><use href="#i-gauge"/></svg><span>gaugemage</span></a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#agents">agents</a>
+      <a href="#network">network</a>
+      <a href="#history">history</a>
+      <a href="#custom-gauges">custom-gauges</a>
+      <a href="#install">install</a>
+      <a href="GaugeMage-source.zip" download>source.zip ↓</a>
+    </nav>
+    <div class="top-end">
+      <div class="mac strip" aria-hidden="true">
+        <span class="strip-wait"><svg class="ic"><use href="#i-hand"/></svg><span>2 waiting</span></span>
+        <span class="strip-cpu"><span class="mb-bars" data-bars></span><span data-v="cpuNow">46%</span></span>
+        <span class="strip-net"><svg class="ic"><use href="#i-link"/></svg><span class="updown"><span>↓ <span data-v="netDown">60.0 KB/s</span></span><span>↑ <span data-v="netUp">21.6 KB/s</span></span></span></span>
       </div>
-      <figure class="meter">
-        <div class="scene">
-          <div class="menubar" aria-hidden="true"><span>GaugeMage</span><img src="media/menubar.webp" alt="" width="131" height="20"></div>
-          <a id="meter-link" href="media/panel-cpu-light.webp" aria-label="Open full-size CPU panel"><img id="meter" src="media/panel-cpu-light.webp" alt="CPU panel with a run waiting for your reply, a heat map of every core, cluster clock speeds, and the busiest apps and agent runs." width="680" height="1120"></a>
-        </div>
-        <figcaption>
-            <select id="surface" aria-label="App view to preview">
-              <option value="panel-cpu">CPU panel</option>
-              <option value="panel-runs">Agent runs panel</option>
-              <option value="panel-network">Network panel</option>
-              <option value="window">Window</option>
-              <option value="chip">Chip meter</option>
-              <option value="settings">Settings</option>
-            </select>
-            <fieldset aria-label="Preview the appearance"><legend>Appearance</legend>
-            <label><input type="radio" name="look" value="light" checked><span>Light</span></label><label><input type="radio" name="look" value="dark"><span>Dark</span></label>
-          </fieldset></figcaption>
-      </figure>
-    </section>
-    <div class="features">
-      <section id="runs">
-        <div><h2>Which agent run is using your Mac?</h2>
-        <p>GaugeMage finds your Claude Code and Codex runs and adds up the CPU and memory of each run’s whole process tree. Purple marks a run that waits for your approval or your reply. GaugeMage reads session metadata only, never your prompts or replies.</p></div>
-        <a class="detail" href="media/runs.webp" aria-label="Open full-size agent runs"><img src="media/runs.webp" width="1920" height="1280" alt="The Runs pane of the GaugeMage window: a CPU lane for each agent run, two waiting runs in purple, and a table of runs with CPU, memory and process counts." loading="lazy"></a>
-      </section>
-      <section id="history">
-        <div><h2>What happened a minute ago?</h2>
-        <p>Drag the timeline back to a slowdown. Every core, cluster, the GPU and the process table move to that moment, and each process names the agent run that owns it. A gap marks a missing reading.</p></div>
-        <a class="detail" href="media/minute.webp" aria-label="Open full-size timeline"><img src="media/minute.webp" width="1920" height="1280" alt="The window’s CPU pane at 12:23:11: every core, each cluster, total CPU and the GPU on one time axis, above the processes at that moment." loading="lazy"></a>
-      </section>
-      <section id="styles">
-        <div><h2>Read the CPU your way.</h2>
-        <p>Each panel tab offers graph styles. For the CPU, see a heat map of every core, every core with its last minute, cluster history, or user and system time. The window shows every style at once.</p></div>
-        <a class="detail" href="media/cpu-styles.webp" aria-label="Open full-size CPU graph styles"><img src="media/cpu-styles.webp" width="1384" height="672" alt="Four CPU graph styles from the panel: a heat map of every core, a tile for every core with its last minute, cluster history, and user and system time." loading="lazy"></a>
-      </section>
-      <section id="gauges">
-        <div><h2>Make a gauge of your own.</h2>
-        <p>Click New Gauge in the window, then pick an idea or describe what you want to see. GaugeMage can draft a gauge with your signed-in Codex or Claude Code tool, and it sends only your description.</p></div>
-        <a class="detail" href="media/gauges.webp" aria-label="Open full-size New Gauge sheet"><img src="media/gauges.webp" width="1040" height="560" alt="The New Gauge sheet suggests gauges for download speed, upload bandwidth, WebContent CPU, compiler jobs, disk writes and swap." loading="lazy"></a>
-      </section>
+      <a class="btn btn-sm" href="GaugeMage.dmg" download>Download ↓</a>
     </div>
-    <section class="install" id="install">
-      <div><h2>Install GaugeMage</h2><p>Open the disk image, drag GaugeMage into Applications, then launch it. Its CPU and Network readouts appear together in your menu bar.</p>
-        <p class="notice">This is a locally signed preview. It has not been notarized by Apple. macOS may block the first launch. <a href="https://support.apple.com/en-us/102445">About Mac app security</a></p></div>
-      <div class="install-links"><a class="download" href="GaugeMage.dmg" download>Download .dmg <span aria-hidden="true">↓</span></a><a href="GaugeMage-source.zip" download>Download source</a></div>
-    </section>
-  </main>
-  <dialog aria-labelledby="preview-title">
-    <div class="preview-bar"><span id="preview-title"></span><button type="button" autofocus>Close</button></div>
-    <img id="preview-image" src="media/panel-cpu-light.webp" alt="">
-  </dialog>
-  <footer><span>GaugeMage for Apple silicon</span><a href="https://unsplash.com/photos/ESkw2ayO2As">Desktop photograph by Luca Bravo</a></footer>
+  </div>
+</header>
+
+<main>
+<!-- Hero -->
+<section id="top" class="band dots scan">
+  <div class="wrap hero">
+    <div class="boot">
+      <div>GaugeMage: the Hacker's Mac System Monitor</div>
+      <div><span class="ok">[ ok ]</span><span>sampling cpu · memory · network · disk · gpu</span></div>
+    </div>
+    <h1>What's keeping your Mac busy?<span class="cursor" aria-hidden="true"></span></h1>
+    <div class="hero-row">
+      <div class="hero-copy">
+        <p>Click a reading in your menu bar to see which apps and agents are using CPU, memory and network, and what your disk is reading and writing. Open the window to scrub back through the last 15 minutes.</p>
+        <div class="btns">
+          <a class="btn" href="GaugeMage.dmg" download>Download for Mac ↓</a>
+          <a class="btn btn-line" href="https://github.com/rcdexta/gaugemage">Source on GitHub ↗</a>
+        </div>
+        <dl class="facts">
+          <dt>VERSION</dt><dd>0.2.2</dd>
+          <dt>ARCH</dt><dd>arm64 · Apple silicon</dd>
+          <dt>OS</dt><dd>macOS 14+</dd>
+          <dt>LICENSE</dt><dd>MIT</dd>
+          <dt>BUILD</dt><dd><a class="warn-link" href="#install">unnotarized preview →</a></dd>
+        </dl>
+        <p class="hint">// try the four graph styles in the CPU panel</p>
+      </div>
+
+      <div class="frame hero-frame">
+        <div class="frame-label"><span>┤ menu bar › CPU ├</span><span class="side">┤ 2 s · live ├</span></div>
+        <div class="desk desk-hero">
+          <div class="mac glass menubar" aria-hidden="true">
+            <span class="mbi mbi-wait"><svg class="ic"><use href="#i-hand"/></svg>2 waiting</span>
+            <span class="mbi mbi-on"><span class="mb-bars" data-bars></span><span data-v="cpuNow">46%</span></span>
+            <span class="mbi updown hide-sm"><span>↓ <span data-v="netDown">60.0 KB/s</span></span><span>↑ <span data-v="netUp">21.6 KB/s</span></span></span>
+            <span class="mbi hide-sm">Sat 12:23</span>
+          </div>
+          <div class="panel-host hero-host" data-fit="hero">
+            <div class="mac glass panel" data-fixed="380">
+              <div class="tabs">
+                <div class="tab"><span class="tab-k">Agents</span><span class="tab-v wait"><svg class="ic"><use href="#i-hand"/></svg>2</span></div>
+                <div class="tab on"><span class="tab-k">CPU</span><span class="tab-v" data-v="cpuNow">46%</span></div>
+                <div class="tab"><span class="tab-k">Memory</span><span class="tab-v">58.2 GB</span></div>
+                <div class="tab"><span class="tab-k">Network</span><span class="tab-v">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+                <div class="tab"><span class="tab-k">Disk</span><span class="tab-v">61.6 GB free</span></div>
+              </div>
+              <div class="banner">
+                <svg class="ic"><use href="#i-hand"/></svg>
+                <span class="banner-text"><span>2 agents are waiting for you</span><span>1 for approval · 1 for a reply</span></span>
+                <span class="mbtn">Open</span>
+              </div>
+              <div class="phead">
+                <div class="phead-row"><span class="phead-t">CPU</span><span class="phead-big" data-v="cpuBig">45.7%</span></div>
+                <div class="phead-sub"><span>User <span data-v="uNow">36.5%</span> · System <span data-v="sNow">9.1%</span></span><span class="live"><span class="live-dot"></span>Live</span></div>
+              </div>
+              <div class="seg" role="group" aria-label="CPU graph style">
+                <button type="button" data-style="heat" aria-pressed="true">Heat map</button>
+                <button type="button" data-style="cores" aria-pressed="false">Cores</button>
+                <button type="button" data-style="clusters" aria-pressed="false">Clusters</button>
+                <button type="button" data-style="us" aria-pressed="false">User &amp; System</button>
+              </div>
+              <div class="graph" id="cpu-graph">
+                <div data-graph="heat">
+                  <div class="heat well" id="hero-heat" aria-hidden="true"></div>
+                  <div class="well total" aria-hidden="true"><svg viewBox="0 0 39 100" preserveAspectRatio="none"><path class="fill" id="hero-tot-a"/><path class="stroke" id="hero-tot-l"/></svg></div>
+                  <div class="axis"><span>−80 s</span><span class="keys"><span class="key"><i class="k-idle"></i>Idle</span><span class="key"><i class="k-light"></i>Light</span><span class="key"><i class="k-mod"></i>Moderate</span><span class="key"><i class="k-busy"></i>Busy</span></span><span>now</span></div>
+                </div>
+                <div data-graph="cores" hidden></div>
+                <div data-graph="clusters" hidden></div>
+                <div data-graph="us" hidden></div>
+              </div>
+              <div class="pblock">
+                <div class="cols3">
+                  <span class="stat"><span class="stat-k">Efficiency</span><span class="stat-v" data-v="cE">51% · 1.80 GHz</span></span>
+                  <span class="stat"><span class="stat-k">Performance 1</span><span class="stat-v" data-v="cP1">61% · 3.23 GHz</span></span>
+                  <span class="stat"><span class="stat-k">Performance 2</span><span class="stat-v" data-v="cP2">27% · 2.14 GHz</span></span>
+                </div>
+                <div class="busy-row">
+                  <span class="stat"><span class="stat-k">Busiest core</span><span class="stat-v" data-v="busiest">Efficiency · 01 · 74%</span></span>
+                  <span class="vrule" aria-hidden="true"></span>
+                  <span class="stat"><span class="stat-k">GPU</span><span class="stat-v" data-v="gpuNow">19.0%</span></span>
+                </div>
+              </div>
+              <div class="pblock top-list">
+                <div class="list-h">Apps and agents, share of the whole Mac</div>
+                <div class="li"><span class="li-n">Claude Code<small>api</small></span><span data-v="top0">24.0%</span></div>
+                <div class="li"><span class="li-n">Safari</span><span data-v="top1">6.8%</span></div>
+                <div class="li"><span class="li-n">Xcode</span><span data-v="top2">4.6%</span></div>
+                <div class="li"><span class="li-n">Claude Code<small>billing</small></span><span data-v="top3">3.1%</span></div>
+                <div class="li"><span class="li-n">Google Chrome<small>8 processes</small></span><span data-v="top4">1.9%</span></div>
+                <div class="li dim"><span class="li-n">Others, system and short-lived</span><span data-v="top5">3.2%</span></div>
+              </div>
+              <div class="pmenu"><span>Open GaugeMage</span><span>Settings…</span><span>Quit GaugeMage</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 01 Agents -->
+<section id="agents" class="band">
+  <div class="wrap sec">
+    <div class="intro">
+      <div class="kicker">[01] agents</div>
+      <h2>Which agent is using your Mac?</h2>
+      <p class="lede">GaugeMage finds coding agents in the process list: Claude Code, Codex, Antigravity, OpenCode, Pi, Gemini CLI, Cursor Agent, Droid, Amp, Copilot CLI and more. It adds up the CPU, memory and process count of each agent's whole process tree, so a status reads "Active · rustc", not just "Active". With the optional hooks, an agent that's waiting on your approval or your reply turns purple, so you know which terminal to go back to. Click an agent in the menu bar and the window opens on its Agents tab.</p>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label"><span>┤ window › Agents ├</span><span class="side">┤ 6 agents · <span class="violet">2 waiting</span> ├</span></div>
+      <div class="desk desk-a">
+        <div class="win-host" data-fit="runs">
+          <div class="mac win" data-fluid="1040">
+            <div class="side-bar">
+              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="side-h">Signals</span>
+              <div class="side-i on"><svg class="ic"><use href="#i-runs"/></svg><span>Agents</span><span class="side-v wait">2 waiting</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-cpu"/></svg><span>CPU</span><span class="side-v" data-v="cpuNow">46%</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-memory"/></svg><span>Memory</span><span class="side-v">58.2 GB</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-network"/></svg><span>Network</span><span class="side-v">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-disk"/></svg><span>Disk Space</span><span class="side-v">61.6 GB free</span></div>
+              <span class="side-h gap">Gauges</span>
+              <div class="side-i"><svg class="ic"><use href="#i-pulse"/></svg><span>Compiler CPU</span><span class="side-v" data-v="compilerLive">0.6%</span></div>
+              <span class="side-foot"><span class="plus" aria-hidden="true">+</span><span>Recording every 2 s</span></span>
+            </div>
+            <div class="win-main">
+              <div class="tbar">
+                <span class="tbar-t"><span>GaugeMage</span><span>2 agents are waiting for you</span></span>
+                <span class="tbar-tools" aria-hidden="true">
+                  <span class="chev">‹</span><span class="chip">Live</span><span class="chev">›</span>
+                  <svg class="ic float-ic"><use href="#i-float"/></svg><span class="plus">+</span>
+                  <span class="filter">Filter</span>
+                </span>
+              </div>
+              <div class="lanes">
+                <div class="lane lane-head"><div class="lane-k">Live</div><div class="lane-axis"><span>−90 s</span><span>12:23</span><span>now</span></div></div>
+                <div class="lane" data-lane="all"><div class="lane-k"><span class="lane-t"><b>All agents</b><span data-v="laneAll">27.1%</span></span><span class="lane-s">CPU of every agent tree</span></div><div class="lane-g"><svg viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg></div></div>
+                <div class="lane" data-lane="mac"><div class="lane-k"><span class="lane-t"><b>Mac CPU</b><span data-v="laneMac">45.7%</span></span><span class="lane-s"></span></div><div class="lane-g"><svg viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true"><path class="stroke gray"/></svg></div></div>
+                <div class="lane"><div class="lane-k"><span class="lane-t"><b>infra · 11:52</b><span>0.0%</span></span><span class="lane-s">Claude Code · Waiting for approval · Bash</span></div><div class="lane-g"><div class="band-wait" aria-hidden="true"></div></div></div>
+                <div class="lane"><div class="lane-k"><span class="lane-t"><b>web · 12:09</b><span>0.0%</span></span><span class="lane-s">Codex · Waiting for your reply</span></div><div class="lane-g"><div class="band-wait" aria-hidden="true"></div></div></div>
+                <div class="lane" data-lane="api"><div class="lane-k"><span class="lane-t"><b>api · 12:02</b><span data-v="api">24.0%</span></span><span class="lane-s">Claude Code · Active · rustc</span></div><div class="lane-g"><svg viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg></div></div>
+                <div class="lane" data-lane="bill"><div class="lane-k"><span class="lane-t"><b>billing · 11:58</b><span data-v="bill">3.1%</span></span><span class="lane-s">Claude Code · Active · node</span></div><div class="lane-g"><svg viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg></div></div>
+                <div class="lane"><div class="lane-k"><span class="lane-t"><b>docs · 11:40</b><span>0.0%</span></span><span class="lane-s">Claude Code · Idle since 12:17</span></div><div class="lane-g"><svg viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true"><path class="stroke gray" d="M0 95 L44 95"/></svg></div></div>
+              </div>
+              <div class="runrow runhead"><span></span><span>Project</span><span>Agent</span><span>Status ⌃</span><span class="r">% CPU</span><span class="r">Memory</span><span class="r">Processes</span><span>Started</span></div>
+              <div class="runrow"><span class="glyph wait"><svg class="ic"><use href="#i-hand"/></svg></span><b>infra</b><span class="soft">Claude Code</span><span class="wait">Waiting for approval · Bash</span><span class="r">0.0</span><span class="r soft">261 MB</span><span class="r soft">4</span><span class="dim">11:52</span></div>
+              <div class="runrow alt"><span class="glyph wait"><svg class="ic"><use href="#i-bubble"/></svg></span><b>web</b><span class="soft">Codex</span><span class="wait">Waiting for your reply</span><span class="r">0.0</span><span class="r soft">41 MB</span><span class="r soft">1</span><span class="dim">12:09</span></div>
+              <div class="runrow"><span class="glyph"><i class="dot"></i></span><b>api</b><span class="soft">Claude Code</span><span class="soft">Active · rustc</span><span class="r" data-v="apiRow">24.0</span><span class="r soft">2.1 GB</span><span class="r soft">31</span><span class="dim">12:02</span></div>
+              <div class="runrow alt"><span class="glyph"><i class="dot"></i></span><b>billing</b><span class="soft">Claude Code</span><span class="soft">Active · node</span><span class="r" data-v="billRow">3.1</span><span class="r soft">946 MB</span><span class="r soft">24</span><span class="dim">11:58</span></div>
+              <div class="runrow"><span class="glyph"><i class="ring"></i></span><b>docs</b><span class="soft">Claude Code</span><span class="soft">Idle since 12:17</span><span class="r">0.0</span><span class="r soft">684 MB</span><span class="r soft">10</span><span class="dim">11:40</span></div>
+              <div class="runrow alt ended"><span class="glyph"><i class="dash"></i></span><b>scratch</b><span class="soft">Codex</span><span>Ended 12:20</span><span class="r">—</span><span class="r">—</span><span class="r">—</span><span class="dim">11:44</span></div>
+              <div class="win-foot">
+                <span class="stat"><span class="stat-k">Active</span><b>2</b></span>
+                <span class="stat"><span class="stat-k">Waiting</span><b>2</b></span>
+                <span class="stat"><span class="stat-k">Idle</span><b>1</b></span>
+                <span class="stat"><span class="stat-k">CPU across agents</span><b data-v="runsCpu">27.1%</b></span>
+                <span class="stat"><span class="stat-k">Memory across agents</span><b>4.0 GB</b></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pair">
+      <div class="code wide">
+        <div class="tag muted">┤ privacy.diff ├</div>
+        <div class="lines">
+          <div class="cm"># what gaugemage keeps from an agent</div>
+          <div class="add">+ cpu, memory and process count of its process tree</div>
+          <div class="add">+ working folder and start time</div>
+          <div class="cm"># with the optional hooks, from each hook event:</div>
+          <div class="add">+ event name, notification type, tool name</div>
+          <div class="add">+ session id, transcript path, process id</div>
+          <div class="del">- your prompts</div>
+          <div class="del">- the replies</div>
+          <div class="del">- code and command text</div>
+          <div class="cm"># transcript: modified time only, never its text</div>
+        </div>
+      </div>
+      <div class="code note">
+        <div class="tag violet">┤ optional hooks ├</div>
+        <p>Waiting states come from hooks you install in <em>Settings → Agents</em>. Without them, an agent is Active or Idle.</p>
+        <p><em>Install</em> adds GaugeMage's own entries to the Claude Code or Codex hook configuration and saves one backup first. <em>Remove</em> deletes only those entries.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 Network and security -->
+<section id="network" class="band">
+  <div class="wrap sec split">
+    <div class="split-main">
+      <div class="intro">
+        <div class="kicker">[02] network-security</div>
+        <h2>What is your Mac exposing?</h2>
+        <p class="lede">The dev servers your agents start often listen on every interface. With the macOS firewall off, anyone on the same network can reach them. GaugeMage names the process, the port and the agent that started it. The fix is usually one flag: bind the server to 127.0.0.1.</p>
+      </div>
+      <ul class="points">
+        <li><em>Open to other machines.</em> Every process listening on a non-loopback address, with its ports, the agent that started it and the macOS firewall state. Rechecked every 10 seconds while the Network tab is open. Listeners on loopback only are counted, not listed.</li>
+        <li><em>Traffic per process,</em> with the agent that owns each one.</li>
+        <li><em>Every link as its own track,</em> say Wi-Fi and Ethernet at the same time, with the default route.</li>
+        <li><em>Measure latency:</em> opt-in pings to your gateway and to 1.1.1.1.</li>
+      </ul>
+      <div class="code">
+        <div class="tag muted">┤ fix.diff ├</div>
+        <div class="lines">
+          <div class="cm"># node on 5173 came from the agent in "api". Bind it to loopback:</div>
+          <div class="del">- npx vite --host</div>
+          <div class="add">+ npx vite --host 127.0.0.1</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="frame split-side">
+      <div class="frame-label"><span>┤ menu bar › Network ├</span><span class="side">┤ 2 s · live ├</span></div>
+      <div class="desk desk-net">
+        <div class="panel-host net-host" data-fit="net">
+          <div class="mac glass panel" data-fixed="380">
+            <div class="tabs">
+              <div class="tab"><span class="tab-k">Agents</span><span class="tab-v wait"><svg class="ic"><use href="#i-hand"/></svg>2</span></div>
+              <div class="tab"><span class="tab-k">CPU</span><span class="tab-v" data-v="cpuNow">46%</span></div>
+              <div class="tab"><span class="tab-k">Memory</span><span class="tab-v">58.2 GB</span></div>
+              <div class="tab on"><span class="tab-k">Network</span><span class="tab-v">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+              <div class="tab"><span class="tab-k">Disk</span><span class="tab-v">61.6 GB free</span></div>
+            </div>
+            <div class="banner">
+              <svg class="ic"><use href="#i-hand"/></svg>
+              <span class="banner-text"><span>2 agents are waiting for you</span><span>1 for approval · 1 for a reply</span></span>
+              <span class="mbtn">Open</span>
+            </div>
+            <div class="phead">
+              <div class="phead-row"><span class="phead-t">Network</span><span class="phead-big">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+              <div class="phead-sub"><span>↑ <span data-v="netUp">21.6 KB/s</span> · all links · default route Ethernet (en13)</span><span class="live"><span class="live-dot"></span>Live</span></div>
+            </div>
+            <div class="seg" aria-hidden="true"><span class="on">Throughput</span><span>Links</span><span>Processes</span></div>
+            <div>
+              <div class="well net-chart" aria-hidden="true">
+                <svg viewBox="0 0 59 100" preserveAspectRatio="none"><path class="dn" id="net-dn"/><path class="up" id="net-up"/><path class="mid" d="M0 50 L59 50"/></svg>
+                <span class="nc-top">↓ 12.7 MB/s</span><span class="nc-bot">↑ 1.2 MB/s</span>
+              </div>
+              <div class="axis"><span>−110 s</span><span class="keys"><span class="key"><i class="k-busy"></i>Download</span><span class="key"><i class="k-gray"></i>Upload</span></span><span>now</span></div>
+            </div>
+            <div class="cols4">
+              <span class="stat"><span class="stat-k">Received</span><b>51.9 GB</b></span>
+              <span class="stat"><span class="stat-k">Sent</span><b>19.4 GB</b></span>
+              <span class="stat"><span class="stat-k">Peak ↓</span><b>12.7 MB/s</b></span>
+              <span class="stat"><span class="stat-k">Peak ↑</span><b>1.2 MB/s</b></span>
+            </div>
+            <div class="grid3">
+              <span class="gh">Links</span><span class="gh r">Down</span><span class="gh r">Up</span>
+              <span>Wi-Fi (en0)</span><span class="r soft">2.0 KB/s</span><span class="r soft">200 B/s</span>
+              <span>Ethernet (en13)</span><span class="r soft" data-v="ethDown">55.4 KB/s</span><span class="r soft" data-v="ethUp">20.4 KB/s</span>
+            </div>
+            <div class="grid3">
+              <span class="gh">Processes at 12:23:30</span><span class="gh r">Down</span><span class="gh r">Up</span>
+              <span class="ell">Safari</span><span class="r soft">31.6 KB/s</span><span class="r soft">8.2 KB/s</span>
+              <span class="ell">node <small>api</small></span><span class="r soft">12.4 KB/s</span><span class="r soft">3.1 KB/s</span>
+              <span class="ell">claude 2.1.335 <small>billing</small></span><span class="r soft">895 B/s</span><span class="r soft">6.1 KB/s</span>
+              <span class="dim">Everything else</span><span class="r dim">37.3 KB/s</span><span class="r dim">2.7 KB/s</span>
+              <b>Total</b><b class="r">82.2 KB/s</b><b class="r">20.1 KB/s</b>
+            </div>
+            <div class="ports">
+              <div class="gh2"><span>Open to other machines</span><span>Ports</span></div>
+              <div><span>rapportd</span><span class="soft">63118, 50243, 50244</span></div>
+              <div><span>ControlCenter</span><span class="soft">7000, 5000</span></div>
+              <div><span>node <small>api</small></span><span class="soft">5173</span></div>
+              <div class="ports-foot">Firewall off · at 12:23:30 · 53 more listen only on this Mac</div>
+            </div>
+            <div class="pmenu"><span>Open GaugeMage</span><span>Settings…</span><span>Quit GaugeMage</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 History -->
+<section id="history" class="band">
+  <div class="wrap sec">
+    <div class="intro wide">
+      <div class="kicker">[03] history</div>
+      <h2>What happened a minute ago?</h2>
+      <p class="lede">The fans spun up while you were reading a diff. Drag the window's 15-minute timeline back to that moment: every core, every cluster, the GPU and the process table jump to it, and each process shows the agent that started it. ⌘[ and ⌘] step one sample, ⇧⌘→ goes back to live. A missed sample stays blank. Nothing gets filled in.</p>
+      <p class="lede">For a quick read, <em>What Happened Just Now?</em> in the CPU pane sums up the last minute: recorder delay, memory pressure, swap-outs, disk reads and writes, thermal state and CPU.</p>
+    </div>
+
+    <div class="frame frame-stack">
+      <div class="frame-label"><span>┤ window › CPU ├</span><span class="side">┤ demo · recording every 2 s ├</span></div>
+      <div class="desk desk-a">
+        <div class="win-host" data-fit="hist">
+          <div class="mac win" data-fluid="1040">
+            <div class="side-bar">
+              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="side-h">Signals</span>
+              <div class="side-i"><svg class="ic"><use href="#i-runs"/></svg><span>Agents</span><span class="side-v wait">2 waiting</span></div>
+              <div class="side-i on"><svg class="ic"><use href="#i-cpu"/></svg><span>CPU</span><span class="side-v soft" data-v="selTotal">66%</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-memory"/></svg><span>Memory</span><span class="side-v">58.0 GB</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-network"/></svg><span>Network</span><span class="side-v">↓ 17.1 KB/s</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-disk"/></svg><span>Disk Space</span><span class="side-v">61.6 GB free</span></div>
+              <span class="side-h gap">Gauges</span>
+              <div class="side-i"><svg class="ic"><use href="#i-pulse"/></svg><span>Compiler CPU</span><span class="side-v" data-v="compilerCpu">37.6%</span></div>
+              <span class="side-foot"><span class="plus" aria-hidden="true">+</span><span>Recording every 2 s</span></span>
+            </div>
+            <div class="win-main">
+              <div class="tbar">
+                <span class="tbar-t"><span>GaugeMage</span><span>2 agents are waiting for you</span></span>
+                <button type="button" class="chev" data-step="-1" aria-label="Back one sample">‹</button>
+                <span class="chip" data-v="histChip">12:23:11</span>
+                <button type="button" class="chev" data-step="1" aria-label="Forward one sample">›</button>
+                <span class="tbar-tools" aria-hidden="true"><svg class="ic float-ic"><use href="#i-float"/></svg><span class="plus">+</span><span class="filter short">Filter</span></span>
+              </div>
+              <div class="track track-head"><div class="track-k"><b data-v="selStamp">12:23:11</b></div><div class="track-axis"><span>−15 min</span><span>−10 min</span><span>−5 min</span><span>now</span><span class="caret" aria-hidden="true" data-cursor></span></div></div>
+              <div class="track">
+                <div class="track-k"><span class="track-t"><span>CPU cores</span><span class="light">16 cores</span></span><span>4 efficiency · 12 performance</span><span class="keys"><span class="key"><i class="k-idle"></i>Idle</span><span class="key"><i class="k-light"></i>Light</span><span class="key"><i class="k-mod"></i>Moderate</span><span class="key"><i class="k-busy"></i>Busy</span></span></div>
+                <div class="track-g heat-g"><div class="heat" id="hist-heat" aria-hidden="true"></div><div class="cursor-line" aria-hidden="true" data-cursor></div></div>
+              </div>
+              <div class="track" data-track="eff"><div class="track-k"><span class="track-t"><span>Efficiency</span><span data-v="tEffV">57%</span></span><span data-v="tEffS">4 cores · 1.90 GHz</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="p1"><div class="track-k"><span class="track-t"><span>Performance 1</span><span data-v="tP1V">80%</span></span><span data-v="tP1S">6 cores · 3.86 GHz</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="p2"><div class="track-k"><span class="track-t"><span>Performance 2</span><span data-v="tP2V">58%</span></span><span data-v="tP2S">6 cores · 3.14 GHz</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="tot"><div class="track-k"><span class="track-t"><span>Total CPU</span><span data-v="tTotV">66.0%</span></span><span data-v="tTotS">User 52.8% · System 13.2%</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill light"/><path class="stroke"/><path class="stroke sys"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="gpu"><div class="track-k"><span class="track-t"><span>GPU</span><span data-v="tGpuV">37.9%</span></span><span></span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill gray"/><path class="stroke gray"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="rec"><div class="track-k"><span class="track-t"><span>Recorder delay</span><span data-v="tRecV">4 ms</span></span><span></span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="stroke gray"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="procs">
+                <div class="gap-note" hidden><b>No reading at <span data-v="selStamp">12:23:11</span></b><span>GaugeMage missed this sample. Nothing gets filled in.</span></div>
+                <div class="proc prochead"><span>Process</span><span class="r">% CPU ⌄</span><span class="r">Memory</span><span class="r">PID</span><span>Agent</span></div>
+                <div id="proc-rows">
+                  <div class="proc"><span class="ell">rustc</span><span class="r">31.4</span><span class="r soft">1280 MB</span><span class="r dim">48236</span><span class="ell soft">Claude Code · api</span></div>
+                  <div class="proc alt"><span class="ell">cargo</span><span class="r">6.2</span><span class="r soft">340 MB</span><span class="r dim">48211</span><span class="ell soft">Claude Code · api</span></div>
+                  <div class="proc"><span class="ell">com.apple.WebKit.WebContent</span><span class="r">0.9</span><span class="r soft">533 MB</span><span class="r dim">99626</span><span class="ell dim"></span></div>
+                  <div class="proc alt"><span class="ell">iTerm2</span><span class="r">0.9</span><span class="r soft">682 MB</span><span class="r dim">15241</span><span class="ell dim"></span></div>
+                  <div class="proc"><span class="ell">node</span><span class="r">0.8</span><span class="r soft">182 MB</span><span class="r dim">47730</span><span class="ell soft">Claude Code · api</span></div>
+                  <div class="proc alt"><span class="ell">claude 2.1.335</span><span class="r">0.3</span><span class="r soft">639 MB</span><span class="r dim">38483</span><span class="ell soft">Claude Code · billing</span></div>
+                </div>
+              </div>
+              <div class="win-foot sum">
+                <span class="stat"><span class="stat-k">Listed</span><b data-v="listed">40.5% of 66.0%</b></span>
+                <span class="stat"><span class="stat-k">Unlisted</span><b data-v="unlisted">25.5%</b></span>
+                <span class="stat"><span class="mom" data-mom="0" aria-hidden="true"></span><span class="stat-k">Efficiency</span></span>
+                <span class="stat"><span class="mom" data-mom="1" aria-hidden="true"></span><span class="stat-k">Performance 1</span></span>
+                <span class="stat"><span class="mom" data-mom="2" aria-hidden="true"></span><span class="stat-k">Performance 2</span></span>
+                <span class="grow"></span>
+                <span class="mbtn">What Happened Just Now?</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="scrub">
+        <label for="scrub">scrub 15 min</label>
+        <input id="scrub" type="range" min="0" max="449" step="1" value="438" aria-valuetext="12:23:11">
+        <button type="button" class="btn-term" data-step="-1" aria-label="Back one sample">⌘[</button>
+        <button type="button" class="btn-term" data-step="1" aria-label="Forward one sample">⌘]</button>
+        <button type="button" class="btn-term" data-live aria-label="Back to live">live ⇧⌘→</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 Custom gauges -->
+<section id="custom-gauges" class="band">
+  <div class="wrap sec">
+    <div class="intro wide">
+      <div class="kicker">[04] custom-gauges</div>
+      <h2>Make a gauge of your own.</h2>
+      <p class="lede">Type what you wish you could see. Local ideas filter as you type: arrow keys choose, Tab completes, Return previews. Then pick a pane and add it. A saved gauge lives in the sidebar, as a track in its pane, in the menu bar or in a floating window.</p>
+    </div>
+    <div class="pair top">
+      <div class="gauge-col">
+        <div class="frame">
+          <div class="frame-label"><span>┤ window › New Gauge ├</span><span class="side">┤ try it ├</span></div>
+          <div class="desk desk-sheet">
+            <div class="win-host" data-fit="sheet">
+              <div class="mac sheet" data-fluid="560">
+                <label for="gauge-q" class="sheet-t">New Gauge</label>
+                <input id="gauge-q" type="text" placeholder="What do you wish you could see?" autocomplete="off" spellcheck="false">
+                <div class="ideas-box" data-stage="pick">
+                  <span class="dim small">Ideas</span>
+                  <div class="ideas" id="ideas"></div>
+                </div>
+                <div class="sheet-card" data-stage="none" hidden>
+                  <span class="dim">No ideas match.</span>
+                  <button type="button" class="mbtn" id="ask">Ask Claude Code</button>
+                  <span class="dim small" id="asked" hidden>This page is a demo. In the app, Claude Code drafts a recipe from your words, and you preview it before adding.</span>
+                </div>
+                <div class="sheet-card" data-stage="preview" hidden>
+                  <div class="pv-head"><b data-v="pickTitle">Compiler CPU</b><span class="dim small">Preview · demo data</span></div>
+                  <div class="pv-bars" id="pv-bars" aria-hidden="true"></div>
+                  <div class="pv-row">
+                    <label for="gauge-pane" class="dim">Pane</label>
+                    <select id="gauge-pane"><option>Agents</option><option>CPU</option><option>Memory</option><option>Network</option><option>Disk Space</option></select>
+                    <span class="grow"></span>
+                    <button type="button" class="mbtn" id="gauge-cancel">Cancel</button>
+                    <button type="button" class="mbtn primary" id="gauge-add">Add Gauge</button>
+                  </div>
+                </div>
+                <div class="sheet-card added" data-stage="added" hidden>
+                  <span class="check" aria-hidden="true">✓</span>
+                  <span class="added-t"><span data-v="pickTitle">Compiler CPU</span> added to the <span data-v="pickPane">CPU</span> pane.</span>
+                  <button type="button" class="mbtn" id="gauge-new">New Gauge</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sends" data-stage="none" hidden>
+          <div><span class="accent">→</span> <span class="dim">sends:</span> <span class="strong">your words + the recipe format</span></div>
+          <div class="dim"># no tools, no files, empty temp folder · pick Claude Code or Codex once, in Settings → Gauges</div>
+        </div>
+      </div>
+      <div class="recipe-col">
+        <div class="code recipe">
+          <div class="tag">┤ a gauge is a recipe ├</div>
+          <div class="lines"><div>{</div><div>  <span class="jk">"version"</span>: <span class="strong">1</span>,</div><div>  <span class="jk">"title"</span>: <span class="accent">"Compiler CPU"</span>,</div><div>  <span class="jk">"sensor"</span>: <span class="accent">"processCPU"</span>,</div><div>  <span class="jk">"processes"</span>: [<span class="accent">"swift-frontend"</span>, <span class="accent">"clang"</span>, <span class="accent">"rustc"</span>],</div><div>  <span class="jk">"chart"</span>: <span class="accent">"bars"</span></div><div>}</div></div>
+        </div>
+        <p class="small-p">Recipes are plain JSON in <em class="path">~/Library/Application Support/GaugeMage/Gauges</em>. Edit them by hand. A gauge can also follow a numeric field in any JSON or JSON Lines file.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 More -->
+<section id="more" class="band">
+  <div class="wrap sec-more">
+    <div class="more-main">
+      <div class="kicker">[05] more</div>
+      <h2 class="h2-sm">Read every signal your way.</h2>
+      <p class="lede sm">Every tab has its own graph styles. You tried CPU's four up top. The window draws them all at once: history styles as tracks, moment styles in the summary bar.</p>
+      <dl class="styles">
+        <dt>cpu</dt><dd>heat map · cores · clusters · user &amp; system</dd>
+        <dt>agents</dt><dd>list · timeline</dd>
+        <dt>memory</dt><dd>used · pressure · composition · swap</dd>
+        <dt>network</dt><dd>throughput · links · processes</dd>
+        <dt>disk space</dt><dd>activity · reads &amp; writes · folders</dd>
+      </dl>
+    </div>
+    <ul class="points end">
+      <li><em>Floating windows.</em> Float CPU &amp; GPU opens an always-on-top chip meter with a minute of history. Any gauge can float, and floating windows snap together at the edges.</li>
+      <li><em>Memory.</em> Pressure, swap and compressed memory, with apps and agents ranked by memory.</li>
+      <li><em>Disk Space.</em> Capacity, reads and writes, and Largest folders: an on-demand scan of the five largest.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 06 Trust -->
+<section id="trust" class="band">
+  <div class="wrap sec split center">
+    <div class="split-main">
+      <div class="kicker">[06] trust</div>
+      <h2>What does GaugeMage send home?</h2>
+      <p class="nothing">Nothing.</p>
+      <ul class="points checks">
+        <li>It opens no network connections of its own. Traffic happens only when you press Measure latency, or ask Claude Code or Codex to draft a gauge.</li>
+        <li>No account. No telemetry.</li>
+        <li>MIT license, with the source on <a href="https://github.com/rcdexta/gaugemage">GitHub</a>.</li>
+        <li>Your history is plain JSON Lines in <em class="path">~/Library/Application Support/GaugeMage/History</em>: one file per hour, about 24 hours kept.</li>
+      </ul>
+    </div>
+    <div class="code shell split-side">
+      <div class="tag">┤ check it yourself ├</div>
+      <div class="lines">
+        <div><span class="accent">$</span> <span class="strong">cd ~/Library/Application\ Support/GaugeMage/History</span></div>
+        <div><span class="accent">$</span> <span class="strong">tail -1 "$(ls | sort -n | tail -1)" | jq .cpu</span></div>
+        <div class="soft-c">18.603194487942375</div>
+        <div><span class="accent">$</span> <span class="cursor small-cursor" aria-hidden="true"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 Install -->
+<section id="install" class="band dots">
+  <div class="wrap sec">
+    <div class="intro">
+      <div class="kicker">[07] install</div>
+      <h2 class="h2-lg">Install GaugeMage</h2>
+    </div>
+    <div class="install">
+      <div class="install-main">
+        <div class="code steps">
+          <div class="tag">┤ ~/Downloads — zsh ├</div>
+          <div class="step-grid">
+            <span class="dim">1</span><span><span class="accent">$</span> <span class="strong">open GaugeMage.dmg</span></span>
+            <span class="dim">2</span><span class="strong">drag <span class="accent">GaugeMage</span> → /Applications</span>
+            <span class="dim">3</span><span><span class="accent">$</span> <span class="strong">open -a GaugeMage</span></span>
+            <span class="accent">✓</span><span class="soft-c">Agents, CPU and Network appear in your menu bar. GaugeMage opens at login. Turn that off in Settings → General.</span>
+            <span aria-hidden="true"></span><span aria-hidden="true"><span class="cursor small-cursor"></span></span>
+          </div>
+        </div>
+        <div class="code">
+          <div class="tag">┤ or build from source ├</div>
+          <div class="lines">
+            <div><span class="accent">$</span> <span class="strong">git clone https://github.com/rcdexta/gaugemage</span></div>
+            <div><span class="accent">$</span> <span class="strong">cd gaugemage</span></div>
+            <div><span class="accent">$</span> <span class="strong">./scripts/build-app</span></div>
+            <div><span class="accent">$</span> <span class="strong">open .build/GaugeMage.app</span></div>
+            <div class="cm"># needs Swift 5.10 or newer</div>
+          </div>
+        </div>
+      </div>
+      <div class="install-side">
+        <div class="btns">
+          <a class="btn btn-lg" href="GaugeMage.dmg" download>Download .dmg ↓</a>
+          <a class="btn btn-line btn-lg" href="GaugeMage-source.zip" download>Source .zip ↓</a>
+        </div>
+        <div class="warn">
+          <div class="warn-h">! warn · unnotarized preview</div>
+          <p>This is an ad hoc signed preview. It has not been notarized by Apple, so macOS may block the first launch.</p>
+          <p>If it does: open <em>System Settings → Privacy &amp; Security</em> and choose <em>Open Anyway</em>.</p>
+          <a href="https://support.apple.com/en-us/102445">About Mac app security →</a>
+        </div>
+        <dl class="facts">
+          <dt>requires</dt><dd>Apple silicon · macOS 14 or later</dd>
+          <dt>version</dt><dd>0.2.2 · MIT</dd>
+          <dt>source</dt><dd><a href="https://github.com/rcdexta/gaugemage">github.com/rcdexta/gaugemage</a></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-row">
+      <a class="brand small" href="#top"><svg class="ic brand-ic"><use href="#i-gauge"/></svg><span>GaugeMage: the Hacker's Mac System Monitor</span></a>
+      <nav class="nav" aria-label="Footer">
+        <a href="#agents">agents</a>
+        <a href="#network">network</a>
+        <a href="#history">history</a>
+        <a href="#custom-gauges">custom-gauges</a>
+        <a href="#trust">trust</a>
+        <a href="#install">install</a>
+        <a href="GaugeMage-source.zip" download>source.zip ↓</a>
+        <a href="https://github.com/rcdexta/gaugemage">github ↗</a>
+      </nav>
+    </div>
+    <div class="dim small">[process completed]</div>
+  </div>
+</footer>
 </body>
 </html>
