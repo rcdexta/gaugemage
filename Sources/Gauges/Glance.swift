@@ -171,7 +171,7 @@ struct GlanceView: View {
         // A run that waits for you is the most urgent thing, so it comes before the reading.
         // The Runs tab lists waiting runs first already.
         let waiting = (r.runs ?? []).filter { $0.state == "waiting" || $0.state == "input" }
-        if current != "Runs", !waiting.isEmpty {
+        if current != "Agents", !waiting.isEmpty {
           waitingBanner(waiting).padding(.horizontal, 10).padding(.top, 10)
         }
         content(r).padding(.horizontal, 14).padding(.vertical, 10)
@@ -239,12 +239,12 @@ struct GlanceView: View {
         }
         let groups = ProcessGroup.groups(r).sorted { $0.cpu > $1.cpu }
         groupList(
-          groups, title: "Apps and agent runs, share of the whole Mac",
+          groups, title: "Apps and agents, share of the whole Mac",
           value: { String(format: "%.1f%%", $0.cpu) },
           other: (
             "Others, system and short-lived",
             pct(max(0, r.cpu - groups.prefix(5).reduce(0) { $0 + $1.cpu })),
-            "CPU no listed app or run accounts for: smaller apps, kernel work, and processes that started and ended between samples"
+            "CPU no listed app or agent accounts for: smaller apps, kernel work, and processes that started and ended between samples"
           ))
       }
     case "Memory":
@@ -273,11 +273,11 @@ struct GlanceView: View {
         }
         let groups = ProcessGroup.groups(r).sorted { $0.resident > $1.resident }
         groupList(
-          groups, title: "Apps and agent runs", value: { bytes($0.resident) },
+          groups, title: "Apps and agents", value: { bytes($0.resident) },
           other: (
             "Other apps",
             bytes(max(0, r.memory - r.wired - r.compressed - groups.prefix(5).reduce(0) { $0 + $1.resident })),
-            "Active memory of apps and runs not listed. Wired and compressed memory are in the stats above."
+            "Active memory of apps and agents not listed. Wired and compressed memory are in the stats above."
           ))
       }
     case "Network":
@@ -332,7 +332,7 @@ struct GlanceView: View {
           Stat("Writes", rate(r.diskWrite))
         }
       }
-    case "Runs":
+    case "Agents":
       runList(r.runs ?? [], timeline)
     default:
       if let gauge {
@@ -489,7 +489,7 @@ struct GlanceView: View {
   @ViewBuilder private func cpuGraph(_ r: Reading, _ timeline: Timeline, _ banks: [CoreBank])
     -> some View
   {
-    let heat = CGFloat(max(30, r.cores.count * 3))
+    let heat = max(30, HeatLayout.height(r.cores.count))
     let height = heat + 38
     switch model.panelStyle("CPU") {
     case "Cores":
@@ -701,7 +701,7 @@ struct GlanceView: View {
 
   /// The widest value each tab can show, so its width holds still as the numbers change.
   private static let widestTabValue = [
-    "Runs": "99", "CPU": "100%", "Memory": "99.9 GB", "Network": "↓ 99.9 MB/s",
+    "Agents": "99", "CPU": "100%", "Memory": "99.9 GB", "Network": "↓ 99.9 MB/s",
     "Disk Space": "99.9 GB free",
   ]
 
@@ -709,7 +709,7 @@ struct GlanceView: View {
     text: String, symbol: String?, tint: Color?
   ) {
     switch signal {
-    case "Runs":
+    case "Agents":
       let runs = r.runs ?? []
       let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }
       // The hand means approval. A run that waits only for a reply gets the reply bubble.
@@ -789,22 +789,22 @@ struct GlanceView: View {
       let active = runs.filter { $0.state == "active" }.count
       let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }.count
       header(
-        "Agent Runs", "\(runs.count)",
+        "Agents", "\(runs.count)",
         detail: "\(active) active" + (waiting > 0 ? " · \(waiting) waiting" : "")
           + " · \(runs.count - active - waiting) idle · "
           + pct(runs.reduce(0) { $0 + $1.cpu }) + " CPU · "
           + bytes(runs.reduce(0) { $0 + $1.resident }))
       if runs.isEmpty {
-        Text("No Claude Code or Codex sessions are running.").font(.ui(.callout)).foregroundStyle(
+        Text("No coding agent sessions are running.").font(.ui(.callout)).foregroundStyle(
           .secondary)
       } else {
-        stylePicker("Runs")
+        stylePicker("Agents")
       }
-      let timelineShown = !runs.isEmpty && model.panelStyle("Runs") == "Timeline"
+      let timelineShown = !runs.isEmpty && model.panelStyle("Agents") == "Timeline"
       if timelineShown { runTimeline(runs, timeline) }
       ForEach(timelineShown ? [] : Array(runs.prefix(8))) { run in
         Button {
-          open("Runs")
+          open("Agents")
         } label: {
           HStack(spacing: 7) {
             RunGlyph(state: run.state, accent: skin.trace)
@@ -831,7 +831,7 @@ struct GlanceView: View {
         Text("\(runs.count - (timelineShown ? 6 : 8)) more in the window").font(.ui(.caption)).foregroundStyle(.secondary)
       }
       if !runs.contains(where: { $0.hooked == true }) {
-        Button("Turn on approval tracking…") { settings("Runs") }.buttonStyle(.link).font(.ui(.caption))
+        Button("Turn on approval tracking…") { settings("Agents") }.buttonStyle(.link).font(.ui(.caption))
       }
     }
   }
@@ -849,12 +849,12 @@ struct GlanceView: View {
     return HStack(spacing: 8) {
       RunGlyph(state: approvals > 0 ? "waiting" : "input", accent: skin.trace)
       VStack(alignment: .leading, spacing: 1) {
-        Text(one.map { $0.agent + " in " + $0.project } ?? "\(waiting.count) runs are waiting for you")
+        Text(one.map { $0.agent + " in " + $0.project } ?? "\(waiting.count) agents are waiting for you")
           .fontWeight(.medium).lineLimit(1)
         Text(detail).font(.ui(.caption)).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
       }
       Spacer(minLength: 4)
-      Button("Open") { open("Runs") }.controlSize(.small).help("Show the runs in the window")
+      Button("Open") { open("Agents") }.controlSize(.small).help("Show the agents in the window")
     }
     .padding(.horizontal, 8).padding(.vertical, 7)
     .background(InstrumentTheme.waiting.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))

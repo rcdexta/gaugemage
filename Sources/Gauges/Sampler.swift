@@ -57,6 +57,8 @@ final class Sampler {
   private var previousDisk: (Double, Double)?
   private let session = UUID(), traffic = TrafficSampler(), files = FileSampler()
   private let runs = RunTracker()
+  /// Bytes per second by pid in the latest nettop sample, and in the sample before it.
+  private var rates: (date: Date, now: [Int32: Double], before: [Int32: Double])?
   private var raw = [GMProcess](repeating: GMProcess(), count: max(4096, Int(procCount()) * 2))
   private static func procCount() -> Int32 { proc_listallpids(nil, 0) }
   func sample() -> Reading? {
@@ -121,10 +123,23 @@ final class Sampler {
     }
     previousProcs = next
     fullNames = fullNames.filter { next[$0.key] != nil }
-    let runReadings = runs.sample(tree, cores: count)
+    var flows = traffic.latest()
+    if let flows, flows.date != rates?.date {
+      var now = [Int32: Double]()
+      for row in flows.rows {
+        if let id = Int32(trafficName(row.name).pid) { now[id, default: 0] += row.down + row.up }
+      }
+      rates = (flows.date, now, rates?.now ?? [:])
+    }
+    // A run that streams its model's reply works even when its CPU is low. It must stream in two
+    // samples in a row, so an idle agent's keepalive burst does not count.
+    var streamed = [Int32: Double]()
+    if let rates, Date().timeIntervalSince(rates.date) < 12 {
+      for (pid, rate) in rates.now { streamed[pid] = min(rate, rates.before[pid] ?? 0) }
+    }
+    let runReadings = runs.sample(tree, cores: count, network: streamed)
     for i in procs.indices { procs[i].run = runs.owner[procs[i].pid] }
     // nettop shortens names. Use the process table's name for the same pid, and its run.
-    var flows = traffic.latest()
     if let rows = flows?.rows {
       var names = [Int32: String]()
       for p in tree { names[p.pid] = p.name }

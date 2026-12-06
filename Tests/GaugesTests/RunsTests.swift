@@ -63,4 +63,42 @@ final class RunsTests: XCTestCase {
     XCTAssertEqual(rows.map(\.project), ["c", "b", "a", "d"])
     XCTAssertTrue(rows[3].status.hasPrefix("Ended "))
   }
+
+  func testAgentUnderAnotherAgentJoinsTheOuterRun() {
+    // Claude Code runs its search tool as its own binary, from a shell it started.
+    let procs = [
+      RunProcess(pid: 10, ppid: 5, name: "claude", load: 0, resident: 0),
+      RunProcess(pid: 11, ppid: 10, name: "zsh", load: 0, resident: 0),
+      RunProcess(pid: 12, ppid: 11, name: "2.1.337", load: 6, resident: 0),
+      RunProcess(pid: 20, ppid: 5, name: "codex", load: 0, resident: 0),
+      RunProcess(pid: 30, ppid: 1, name: "claude", load: 0, resident: 0),
+    ]
+    let kinds: [Int32: String] = [10: "claude", 12: "claude", 20: "codex", 30: "claude"]
+    XCTAssertEqual(Runs.roots(procs, kinds: kinds).map(\.pid), [10, 20])
+  }
+
+  func testRunThatStreamsItsReplyIsActive() {
+    let me = RunProcess(pid: getpid(), ppid: getppid(), name: "claude", load: 0, resident: 0)
+    XCTAssertEqual(RunTracker().sample([me], cores: 8).first?.state, "idle")
+    XCTAssertEqual(
+      RunTracker().sample([me], cores: 8, network: [getpid(): 4000]).first?.state, "active")
+  }
+
+  func testScriptAgentsAreFoundByTheScriptTheyRun() {
+    XCTAssertEqual(Runs.kind(arguments: ["node", "/opt/homebrew/bin/gemini", "-y"]), "gemini")
+    XCTAssertEqual(Runs.kind(arguments: ["node", "--no-warnings", "/Users/me/.npm/bin/pi"]), "pi")
+    XCTAssertEqual(
+      Runs.kind(arguments: ["node", "/x/node_modules/@sourcegraph/amp/dist/main.js"]), "amp")
+    XCTAssertEqual(
+      Runs.kind(arguments: ["node", "/x/node_modules/@anthropic-ai/claude-code/cli.js"]), "claude")
+    XCTAssertEqual(Runs.kind(arguments: ["/usr/bin/python3", "/Users/me/.local/bin/aider"]), "aider")
+    XCTAssertNil(Runs.kind(arguments: ["node", "/x/node_modules/some-mcp-server/index.js"]))
+    XCTAssertNil(Runs.kind(arguments: ["node"]))
+    XCTAssertTrue(Runs.interpreter("Python") && Runs.interpreter("python3.12") && Runs.interpreter("bun"))
+    XCTAssertEqual(Runs.kind(pid: 0, name: "agy"), "agy")
+  }
+
+  func testArgumentsOfThisProcessAreRead() {
+    XCTAssertFalse(Runs.arguments(getpid()).isEmpty)
+  }
 }

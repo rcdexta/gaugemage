@@ -1,11 +1,12 @@
 import AppKit
 import Combine
+import ServiceManagement
 import SwiftUI
 
 struct Preferences: View {
   @ObservedObject var model: Model
   enum Pane: String, CaseIterable {
-    case general = "General", menuBar = "Menu Bar", runs = "Runs", gauges = "Gauges"
+    case general = "General", menuBar = "Menu Bar", runs = "Agents", gauges = "Gauges"
 
     var symbol: String {
       switch self {
@@ -20,6 +21,7 @@ struct Preferences: View {
   @State private var targets = [AgentHooks.Target]()
   @State private var installed = Set<String>()
   @State private var problem: String?
+  @State private var openAtLogin = LoginItem.enabled
 
   var body: some View {
     Form {
@@ -30,8 +32,17 @@ struct Preferences: View {
             ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
           }.pickerStyle(.segmented)
           LabeledContent("Accent color") { AccentPicker(accent: $model.palette) }
+          Toggle("Open at Login", isOn: $openAtLogin)
+            .onChange(of: openAtLogin) { _, on in
+              LoginItem.set(on)
+              openAtLogin = LoginItem.enabled
+            }
+            .disabled(!LoginItem.installed)
         } footer: {
-          Note("The accent color draws graphs. Purple always means an agent waits for you. Orange and red always mean pressure.")
+          VStack(alignment: .leading, spacing: 4) {
+            Note("The accent color draws graphs. Purple always means an agent waits for you. Orange and red always mean pressure.")
+            if !LoginItem.installed { Note("Open at Login works once GaugeMage is in your Applications folder.") }
+          }
         }
       case .menuBar:
         Section {
@@ -69,7 +80,7 @@ struct Preferences: View {
       case .runs:
         Section {
           Text(
-            "GaugeMage finds agent runs without hooks. A hook adds the moments when an agent waits for your approval or reply. Install a hook in each folder below that your agents use."
+            "GaugeMage finds agents without hooks. A hook adds the moments when an agent waits for your approval or reply. Install a hook in each folder below that your agents use."
           ).foregroundStyle(.secondary)
           if targets.isEmpty {
             Text("No Claude Code or Codex configuration was found in your home folder.").foregroundStyle(.secondary)
@@ -230,6 +241,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateItems() }
       .store(in: &tokens)
     updateItems()
+    // A new install opens at login and shows its window once, so the user sees where it lives.
+    // A copy that runs from the disk image registers later, once it is in Applications.
+    let d = UserDefaults.standard
+    if !d.bool(forKey: "loginItemDefaulted"), LoginItem.installed {
+      d.set(true, forKey: "loginItemDefaulted")
+      LoginItem.set(true)
+    }
+    if !d.bool(forKey: "launched") {
+      d.set(true, forKey: "launched")
+      openWindow(nil)
+    }
   }
 
   func applicationWillTerminate(_ notification: Notification) { model.stop() }
@@ -408,7 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         StatusReadout.network(down: down, up: up, symbol: transport, stale: model.stale),
         "Network ↓ " + down + " ↑ " + up + route, dot + down + up + (transport ?? "")
       )
-    case "Runs":
+    case "Agents":
       let runs = last?.runs ?? []
       let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }
       let active = runs.filter { $0.state == "active" }.count
@@ -419,7 +441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ? "terminal" : waiting.contains { $0.state == "waiting" } ? "hand.raised.fill" : "text.bubble.fill"
       return (
         StatusReadout.symbolText(symbol, dot + title, tint: waiting.isEmpty ? nil : .systemPurple),
-        "Runs " + title, dot + symbol + title
+        "Agents " + title, dot + symbol + title
       )
     case "Memory":
       let title = bytes(last?.memory)
@@ -468,5 +490,20 @@ private struct Note: View {
   var body: some View {
     Text(text).foregroundStyle(.secondary).multilineTextAlignment(.leading)
       .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// GaugeMage as a login item. Only an installed app registers, never a development build or a
+/// copy that macOS runs from the disk image or a quarantine folder.
+enum LoginItem {
+  static var installed: Bool {
+    let path = Bundle.main.bundlePath
+    return path.hasSuffix(".app") && !path.hasPrefix("/Volumes/")
+      && !path.contains("/AppTranslocation/") && !path.contains("/.build/")
+  }
+  static var enabled: Bool { SMAppService.mainApp.status == .enabled }
+  static func set(_ on: Bool) {
+    guard installed else { return }
+    try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
   }
 }

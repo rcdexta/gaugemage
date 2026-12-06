@@ -1,7 +1,7 @@
 import Foundation
 import MacProbe
 
-/// One Claude Code or Codex session, measured as the agent process and all of its descendants.
+/// One coding agent session, measured as the agent process and all of its descendants.
 struct RunReading: Codable, Identifiable, Equatable {
   var id: String { agent + "-" + String(pid) + "-" + String(Int(started.timeIntervalSince1970)) }
   let pid: Int32, agent: String, directory: String, started: Date
@@ -63,21 +63,95 @@ struct RunLoad: Codable, Equatable {
 }
 
 enum Runs {
-  static let agents = ["claude": "Claude Code", "codex": "Codex"]
+  /// Coding agents by the key their process gives, and the name shown for them.
+  static let agents = [
+    "claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "opencode": "OpenCode",
+    "droid": "Droid", "goose": "Goose", "crush": "Crush", "cursor-agent": "Cursor Agent",
+    "gemini": "Gemini CLI", "pi": "Pi", "amp": "Amp", "copilot": "Copilot CLI", "qwen": "Qwen Code",
+    "aider": "Aider",
+  ]
+  /// Agents that are native binaries, found by their process name.
+  static let binaries: Set = ["claude", "codex", "agy", "opencode", "droid", "goose", "crush"]
+  /// Agents that run as a Node or Python script, found by the script they start.
+  static let scripts: [(marker: String, kind: String)] = [
+    ("/@anthropic-ai/claude-code/", "claude"), ("/@openai/codex/", "codex"),
+    ("/@google/gemini-cli/", "gemini"), ("/pi-coding-agent/", "pi"), ("/@sourcegraph/amp/", "amp"),
+    ("/@github/copilot/", "copilot"), ("/@qwen-code/", "qwen"), ("/site-packages/aider/", "aider"),
+  ]
   static let directory = Paths.root.appendingPathComponent("Runs")
   static var events: URL { directory.appendingPathComponent("events.jsonl") }
   static let rank = ["waiting": 0, "input": 1, "active": 2, "idle": 3]
+  /// Bytes per second that mark a run as working. A run that waits on its model streams the
+  /// reply at 2 to 12 KB/s, while one at its prompt sends about 1 KB/s with single bursts.
+  static let workingRate = 1500.0
 
-  /// The agent key for a process, or nil. Claude Code's native installer runs a binary named
-  /// after its version, such as `~/.local/share/claude/versions/2.1.334`.
-  static func kind(pid: Int32, name: String) -> String? {
-    if agents[name] != nil { return name }
-    guard name.first?.isNumber == true, name.allSatisfy({ $0.isNumber || $0 == "." }) else {
-      return nil
+  /// The agent processes that start a run. A daemon reparented to launchd is not a session.
+  /// An agent under another agent, even through a shell, belongs to the outer run: Claude Code
+  /// runs its search tool as its own binary from a shell.
+  static func roots(_ procs: [RunProcess], kinds: [Int32: String]) -> [RunProcess] {
+    var parent = [Int32: Int32]()
+    for p in procs { parent[p.pid] = p.ppid }
+    func underAgent(_ p: RunProcess) -> Bool {
+      var pid = p.ppid
+      for _ in 0..<64 {
+        guard pid > 1 else { return false }
+        if kinds[pid] != nil { return true }
+        guard let next = parent[pid] else { return false }
+        pid = next
+      }
+      return false
     }
+    return procs.filter { kinds[$0.pid] != nil && $0.ppid > 1 && !underAgent($0) }
+  }
+
+  /// The agent key for a native binary, or nil. Claude Code's native installer runs a binary
+  /// named after its version, such as `~/.local/share/claude/versions/2.1.334`, and Cursor Agent
+  /// runs a Node binary from its own versions folder.
+  static func kind(pid: Int32, name: String) -> String? {
+    if binaries.contains(name) { return name }
+    let numbered = name.first?.isNumber == true && name.allSatisfy { $0.isNumber || $0 == "." }
+    guard numbered || name == "node" else { return nil }
     var path = [CChar](repeating: 0, count: 4096)
     guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
-    return String(cString: path).contains("/claude/versions/") ? "claude" : nil
+    let executable = String(cString: path)
+    if numbered { return executable.contains("/claude/versions/") ? "claude" : nil }
+    return executable.contains("/cursor-agent/versions/") ? "cursor-agent" : nil
+  }
+
+  /// Whether a process name is an interpreter that can run a script agent.
+  static func interpreter(_ name: String) -> Bool {
+    ["node", "bun"].contains(name) || name.lowercased().hasPrefix("python")
+  }
+
+  /// The agent key for an interpreter's arguments, or nil: the first argument that is not an
+  /// option is the script, such as `/opt/homebrew/bin/gemini` or a file inside the package.
+  static func kind(arguments: [String]) -> String? {
+    guard let script = arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) else { return nil }
+    let base = String(script.split(separator: "/").last ?? "")
+    if agents[base] != nil { return base }
+    return scripts.first { script.contains($0.marker) }?.kind
+  }
+
+  /// A process's arguments, read from the kernel. Empty when the process is gone or not ours.
+  static func arguments(_ pid: Int32) -> [String] {
+    var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+    var size = 0
+    guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4 else { return [] }
+    var buffer = [UInt8](repeating: 0, count: size)
+    guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return [] }
+    let count = Int(buffer.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+    // The argument count, the executable path, zero padding, then the arguments.
+    var i = 4
+    while i < size, buffer[i] != 0 { i += 1 }
+    while i < size, buffer[i] == 0 { i += 1 }
+    var result = [String]()
+    while result.count < count, i < size {
+      let start = i
+      while i < size, buffer[i] != 0 { i += 1 }
+      result.append(String(decoding: buffer[start..<i], as: UTF8.self))
+      i += 1
+    }
+    return result
   }
 }
 
@@ -172,18 +246,31 @@ final class RunTracker {
   private var offset: UInt64 = 0
   /// Process to run, from the latest sample.
   private(set) var owner = [Int32: Int32]()
+  /// Script agents by pid, read from each interpreter's arguments once.
+  private var scripts = [Int32: (name: String, kind: String?)]()
 
-  func sample(_ procs: [RunProcess], cores: Int, now: Date = Date()) -> [RunReading] {
+  private func script(_ p: RunProcess) -> String? {
+    guard Runs.interpreter(p.name) else { return nil }
+    if let known = scripts[p.pid], known.name == p.name { return known.kind }
+    let kind = Runs.kind(arguments: Runs.arguments(p.pid))
+    scripts[p.pid] = (p.name, kind)
+    return kind
+  }
+
+  /// `network` holds each process's bytes per second from the latest traffic sample.
+  func sample(
+    _ procs: [RunProcess], cores: Int, network: [Int32: Double] = [:], now: Date = Date()
+  ) -> [RunReading] {
     var byPid = [Int32: RunProcess]()
     var children = [Int32: [Int32]]()
     for p in procs {
       byPid[p.pid] = p
       children[p.ppid, default: []].append(p.pid)
     }
-    // A daemon reparented to launchd is not a session. Nested agents belong to their parent run.
     var kinds = [Int32: String]()
-    for p in procs { kinds[p.pid] = Runs.kind(pid: p.pid, name: p.name) }
-    let roots = procs.filter { kinds[$0.pid] != nil && $0.ppid > 1 && kinds[$0.ppid] == nil }
+    for p in procs { kinds[p.pid] = Runs.kind(pid: p.pid, name: p.name) ?? script(p) }
+    scripts = scripts.filter { byPid[$0.key] != nil }
+    let roots = Runs.roots(procs, kinds: kinds)
     readHookEvents()
     // A launcher can start sibling agent processes for one session, such as a Codex app-server
     // and its terminal client. Siblings of one agent in one directory are one run.
@@ -221,8 +308,10 @@ final class RunTracker {
       let cpu = members.reduce(0) { $0 + $1.load }
       let busiest = members.filter { !roots.contains($0.pid) }.max { $0.load < $1.load }
         .flatMap { $0.load * Double(cores) >= 1 ? $0.name : nil }
-      // Two percent of one core separates a working agent from one at its prompt.
-      if cpu * Double(cores) >= 2 { lastActive[pid] = now }
+      // Two percent of one core separates a working agent from one at its prompt. An agent that
+      // waits on its model uses little CPU, but it streams the reply.
+      let bytes = members.reduce(0) { $0 + (network[$1.pid] ?? 0) }
+      if cpu * Double(cores) >= 2 || bytes >= Runs.workingRate { lastActive[pid] = now }
       let event = group.compactMap { latest[$0.root.pid] }.max { $0.t < $1.t }.flatMap {
         $0.t >= started.timeIntervalSince1970 - 1 ? $0 : nil
       }

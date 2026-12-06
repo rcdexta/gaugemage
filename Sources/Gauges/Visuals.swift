@@ -4,7 +4,7 @@ import SwiftUI
 /// style at once: history styles as tracks, moment styles in its summary bar.
 enum GraphStyle {
   static let options: [String: [(tag: String, title: String)]] = [
-    "Runs": [("List", "List"), ("Timeline", "Timeline")],
+    "Agents": [("List", "List"), ("Timeline", "Timeline")],
     "CPU": [
       ("Heat", "Heat map"), ("Cores", "Cores"), ("Clusters", "Clusters"), ("Split", "User & System"),
     ],
@@ -73,22 +73,35 @@ extension LegendItem {
   static func heat(_ color: Color) -> [LegendItem] {
     [
       LegendItem("Idle", color.opacity(HeatBand.opacity(0))),
+      LegendItem("Light", color.opacity(HeatBand.opacity(20))),
       LegendItem("Moderate", color.opacity(HeatBand.opacity(45))),
       LegendItem("Busy", color.opacity(HeatBand.opacity(100))),
     ]
   }
 }
 
-/// Heat map shades in load bands: idle, light, moderate, high and busy.
+/// Heat map shades in the four load bands its key names: idle, light, moderate and busy.
+/// Light keeps a quiet cluster's small work visible.
 enum HeatBand {
   static func opacity(_ load: Double) -> Double {
     switch load {
-    case ..<10: 0.08
+    case ..<10: 0.16
     case ..<30: 0.3
-    case ..<60: 0.55
-    case ..<85: 0.8
+    case ..<62: 0.5
     default: 1
     }
+  }
+}
+
+/// The heat map grid: 5 pt lanes a point apart, banks 3 pt apart, and blocks about 9 pt wide.
+enum HeatLayout {
+  static let lane: CGFloat = 5, laneGap: CGFloat = 1, groupGap: CGFloat = 3, pad: CGFloat = 4
+  static let block: CGFloat = 9
+  /// The height that gives every core a full lane.
+  static func height(_ cores: Int) -> CGFloat {
+    let groups = max(1, HeatGroup.banks(cores).count)
+    return 2 * pad + CGFloat(cores) * lane + CGFloat(max(0, cores - groups)) * laneGap
+      + CGFloat(groups - 1) * groupGap
   }
 }
 
@@ -194,7 +207,8 @@ struct CoreTiles: View {
     let label: CGFloat = banks.count > 1 ? 18 : 0
     GeometryReader { geo in
       let count = CGFloat(max(1, rows.count))
-      let height = min(30, (geo.size.height - caption - gap * count) / count)
+      // Tiles fill the height the heat map sets, so this style leaves no empty band.
+      let height = min(48, (geo.size.height - caption - gap * count) / count)
       let width = (geo.size.width - label - gap * 6) / 6
       VStack(alignment: .leading, spacing: gap) {
         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in

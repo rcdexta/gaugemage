@@ -275,36 +275,58 @@ struct TrackCanvas: View {
     case .heat(let rows, let color, let groups):
       // Each bank sits apart by a small gap, in bank order.
       let order = groups.isEmpty ? [Array(rows.indices)] : groups.map { $0.ids.filter { rows.indices.contains($0) } }
-      let gap: CGFloat = order.count > 1 ? 2 : 0
       let count = order.reduce(0) { $0 + $1.count }
-      let lane = (h - gap * CGFloat(order.count - 1)) / CGFloat(max(1, count))
-      var y = pad
+      let gaps =
+        HeatLayout.laneGap * CGFloat(max(0, count - order.count))
+        + HeatLayout.groupGap * CGFloat(order.count - 1)
+      let lane = max(1, (size.height - 2 * HeatLayout.pad - gaps) / CGFloat(max(1, count)))
+      // Whole blocks of about 9 pt, so load reads as steps rather than a fine comb.
+      let columns = max(1, Int((size.width / HeatLayout.block).rounded()))
+      let block = size.width / CGFloat(columns)
+      var y = HeatLayout.pad
       var labels = [(String, CGFloat)]()
       for (g, ids) in order.enumerated() {
-        if !groups.isEmpty { labels.append((groups[g].label, y + lane * CGFloat(ids.count) / 2)) }
+        if !groups.isEmpty { labels.append((groups[g].label, y)) }
         for r in ids {
+          // A sample covers the interval that ends at its time, so the newest one reaches "now".
+          // Each block shows the mean load over the time it covers.
+          var sum = [Double](repeating: 0, count: columns)
+          var covered = sum
           for (i, v) in rows[r].enumerated() where i < frames.count {
             guard let v else { continue }
-            // A sample covers the interval that ends at its time, so the newest one reaches "now".
             let start = i > 0 && !timeline.breaks(i) ? x(i - 1) : x(i) - 2
-            let rect = CGRect(x: start, y: y, width: max(1, x(i) - start), height: max(1, lane - 0.5))
-            // Load bands read apart at a glance, where a smooth fade blurs moderate and busy cores.
-            ctx.fill(Path(rect), with: .color(color.opacity(HeatBand.opacity(v))))
+            let end = x(i)
+            var k = max(0, Int(start / block))
+            while k < columns, CGFloat(k) * block < end {
+              let overlap = min(end, CGFloat(k + 1) * block) - max(start, CGFloat(k) * block)
+              if overlap > 0 {
+                sum[k] += v * overlap
+                covered[k] += overlap
+              }
+              k += 1
+            }
           }
-          y += lane
+          // A block with less than half its time recorded stays empty, so gaps stay visible.
+          for k in 0..<columns where covered[k] >= block / 2 {
+            let left = (CGFloat(k) * block).rounded()
+            let rect = CGRect(x: left, y: y, width: (CGFloat(k + 1) * block).rounded() - left, height: lane)
+            // Load bands read apart at a glance, where a smooth fade blurs moderate and busy cores.
+            ctx.fill(Path(rect), with: .color(color.opacity(HeatBand.opacity(sum[k] / covered[k]))))
+          }
+          y += lane + HeatLayout.laneGap
         }
-        y += gap
+        y += HeatLayout.groupGap - HeatLayout.laneGap
       }
-      // Bank labels sit on small plates at the oldest edge, so the newest samples stay clear.
-      for (label, mid) in labels {
+      // Bank labels sit on small plates at each bank's top left, over the oldest blocks.
+      for (label, top) in labels {
         let text = ctx.resolve(
-          Text(label).font(.ui(size: 9, weight: .semibold)).foregroundStyle(Color.secondary))
+          Text(label).font(.ui(size: 11, weight: .semibold)).foregroundStyle(Color.primary.opacity(0.85)))
         let s = text.measure(in: size)
-        let plate = CGRect(x: 2, y: mid - s.height / 2, width: s.width + 6, height: s.height)
+        let plate = CGRect(x: 6, y: top + 1, width: s.width + 8, height: 14)
         ctx.fill(
           Path(roundedRect: plate, cornerRadius: 3),
-          with: .color(Color(nsColor: .controlBackgroundColor).opacity(0.92)))
-        ctx.draw(text, at: CGPoint(x: 5, y: mid), anchor: .leading)
+          with: .color(Color(nsColor: .controlBackgroundColor).opacity(0.88)))
+        ctx.draw(text, at: CGPoint(x: plate.minX + 4, y: plate.midY), anchor: .leading)
       }
     case .band(let states):
       for (i, state) in states.enumerated() where i < frames.count {

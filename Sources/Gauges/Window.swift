@@ -3,7 +3,7 @@ import SwiftUI
 
 enum Pane {
   static let symbols = [
-    "Runs": "terminal", "CPU": "cpu", "Memory": "memorychip", "Network": "network",
+    "Agents": "terminal", "CPU": "cpu", "Memory": "memorychip", "Network": "network",
     "Disk Space": "internaldrive",
   ]
   static func gauge(_ id: String) -> String { "gauge:" + id }
@@ -46,7 +46,7 @@ struct MainWindow: View {
             Spacer()
             Text(sidebarValue(key)).font(.ui(.caption)).monospacedDigit()
               .foregroundStyle(
-                key == "Runs" && waitingCount > 0 ? InstrumentTheme.waiting : .secondary)
+                key == "Agents" && waitingCount > 0 ? InstrumentTheme.waiting : .secondary)
           }.tag(key)
         }
       }
@@ -95,9 +95,9 @@ struct MainWindow: View {
   private var summary: String {
     guard let r = model.selected else { return "" }
     switch model.view {
-    case "Runs":
+    case "Agents":
       let runs = r.runs ?? []
-      return "\(runs.count) runs · \(runs.filter { $0.state == "active" }.count) active"
+      return "\(runs.count) agents · \(runs.filter { $0.state == "active" }.count) active"
     case "CPU": return pct(r.cpu) + " CPU · " + pct(r.gpu) + " GPU"
     case "Memory": return bytes(r.memory) + " used · " + pressureName(r.pressure) + " pressure"
     case "Network": return "↓ " + rate(r.rx) + " · ↑ " + rate(r.tx)
@@ -116,7 +116,7 @@ struct MainWindow: View {
   private func sidebarValue(_ key: String) -> String {
     guard let r = model.latest else { return "" }
     switch key {
-    case "Runs":
+    case "Agents":
       let runs = r.runs ?? []
       if waitingCount > 0 { return "\(waitingCount) waiting" }
       let active = runs.filter { $0.state == "active" }.count
@@ -181,8 +181,8 @@ struct MainWindow: View {
         Text(finding.0).fontWeight(.semibold)
         Text(finding.1).foregroundStyle(.secondary).lineLimit(1)
         Spacer()
-        if waiting && model.view != "Runs" {
-          Button("Show Runs") { model.view = "Runs" }.controlSize(.small)
+        if waiting && model.view != "Agents" {
+          Button("Show Agents") { model.view = "Agents" }.controlSize(.small)
         }
       }.font(.ui(.callout)).padding(.horizontal, 14).padding(.vertical, 7)
         .background((model.stale ? InstrumentTheme.warning : InstrumentTheme.waiting).opacity(0.12))
@@ -227,10 +227,10 @@ struct MainWindow: View {
     let frames = model.history
     var list = [Track]()
     switch model.view {
-    case "Runs":
+    case "Agents":
       list.append(
         series(
-          "runs", "All runs", r, { f in f.runs.map { $0.reduce(0) { $0 + $1.cpu } } },
+          "runs", "All agents", r, { f in f.runs.map { $0.reduce(0) { $0 + $1.cpu } } },
           format: pct, detail: "CPU of every agent tree"))
       list.append(
         series("mac", "Mac CPU", r, { $0.cpu }, ceiling: 100, color: skin.secondary, format: pct))
@@ -268,7 +268,7 @@ struct MainWindow: View {
           kind: .heat(
             (0..<cores).map { c in frames.map { $0.cores.indices.contains(c) ? $0.cores[c] : nil }
             }, color: skin.trace, groups: HeatGroup.banks(cores)),
-          height: CGFloat(max(40, cores * 4 + 6))))
+          height: max(40, HeatLayout.height(cores))))
       // The glance panel's Clusters graph, one track per cluster.
       let clusters = CoreBank.clusters(ChipHardware.current.groups(for: cores))
       let busiest = clusters.max { ($0.load(r) ?? 0) < ($1.load(r) ?? 0) }?.title
@@ -372,7 +372,7 @@ struct MainWindow: View {
 
   @ViewBuilder private func table(_ r: Reading) -> some View {
     switch model.view {
-    case "Runs": RunTable(rows: model.runRoster.filter(matches), accent: skin.trace)
+    case "Agents": RunTable(rows: model.runRoster.filter(matches), accent: skin.trace)
     case "Network":
       TrafficTable(
         rows: (r.traffic?.rows ?? []).filter { matches($0.name) }, runs: r.runs ?? [],
@@ -397,19 +397,19 @@ struct MainWindow: View {
 
   @ViewBuilder private func footer(_ r: Reading) -> some View {
     switch model.view {
-    case "Runs":
+    case "Agents":
       let runs = r.runs ?? []
       HStack(alignment: .top, spacing: 22) {
         Stat("Active", "\(runs.filter { $0.state == "active" }.count)")
         Stat("Waiting", "\(runs.filter { $0.state == "waiting" || $0.state == "input" }.count)")
         Stat("Idle", "\(runs.filter { $0.state == "idle" }.count)")
-        Stat("CPU across runs", pct(runs.reduce(0) { $0 + $1.cpu }))
-        Stat("Memory across runs", bytes(runs.reduce(0) { $0 + $1.resident }))
+        Stat("CPU across agents", pct(runs.reduce(0) { $0 + $1.cpu }))
+        Stat("Memory across agents", bytes(runs.reduce(0) { $0 + $1.resident }))
         Spacer()
         if !runs.contains(where: { $0.hooked == true }) {
           VStack(alignment: .trailing, spacing: 3) {
             Text("Approval state needs agent hooks.").font(.ui(.caption)).foregroundStyle(.secondary)
-            Button("Install Hooks…") { settings("Runs") }.controlSize(.small)
+            Button("Install Hooks…") { settings("Agents") }.controlSize(.small)
           }
         }
       }
@@ -596,8 +596,8 @@ private struct RunTable: View {
   var body: some View {
     if rows.isEmpty {
       ContentUnavailableView(
-        "No agent runs", systemImage: "terminal",
-        description: Text("Claude Code and Codex sessions appear here while they run."))
+        "No agents running", systemImage: "terminal",
+        description: Text("Coding agent sessions, such as Claude Code, Codex and Antigravity, appear here while they run."))
     } else {
       Table(rows.sorted(using: order), selection: $picked, sortOrder: $order) {
         TableColumn("Project", value: \.project) { row in
@@ -689,7 +689,7 @@ private struct ProcessTable: View {
         Text(String(p.pid)).monospacedDigit().foregroundStyle(.secondary).frame(
           maxWidth: .infinity, alignment: .trailing)
       }.width(min: 44, ideal: 54)
-      TableColumn("Run") { p in
+      TableColumn("Agent") { p in
         Text(runs.first { $0.pid == p.run }.map { $0.agent + " · " + $0.project } ?? "")
           .foregroundStyle(.secondary).lineLimit(1)
       }.width(min: 90, ideal: 170)
@@ -727,7 +727,7 @@ private struct TrafficTable: View {
               DataBar(fraction: row.up / peak, color: Color(nsColor: .systemGray))
             }
         }.width(min: 80, ideal: 96)
-        TableColumn("Run") { row in
+        TableColumn("Agent") { row in
           Text(runs.first { $0.pid == row.run }.map { $0.agent + " · " + $0.project } ?? "")
             .foregroundStyle(.secondary).lineLimit(1)
         }.width(min: 90, ideal: 160)

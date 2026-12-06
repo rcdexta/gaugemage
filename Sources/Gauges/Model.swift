@@ -31,7 +31,7 @@ final class Model: ObservableObject {
   }
 
   @MainActor lazy var folderUsage = FolderUsage()
-  static let builtInSignals = ["Runs", "CPU", "Memory", "Network", "Disk Space"]
+  static let builtInSignals = ["Agents", "CPU", "Memory", "Network", "Disk Space"]
   @Published var history = [Reading]()
   @Published var selection: Date?
   @Published var view = "CPU"
@@ -79,13 +79,19 @@ final class Model: ObservableObject {
       d.string(forKey: "cpuMenuStyle") ?? (d.object(forKey: "coreMenu") as? Bool).map {
         $0 ? "Cores" : "History"
       } ?? "Cores"
-    panelStyles =
+    // The Agents tab was called Runs. Saved choices for it keep their place.
+    var styles =
       d.dictionary(forKey: "panelStyles") as? [String: String]
       ?? d.string(forKey: "cpuPanelStyle").map { ["CPU": $0] } ?? [:]
-    pins = d.stringArray(forKey: "pins") ?? ["Runs", "CPU", "Network"]
+    if let style = styles.removeValue(forKey: "Runs") { styles["Agents"] = style }
+    panelStyles = styles
+    pins = (d.stringArray(forKey: "pins") ?? ["Agents", "CPU", "Network"]).map { $0 == "Runs" ? "Agents" : $0 }
     palette = InstrumentTheme.accent(from: d.string(forKey: "palette"))
     appearance = d.string(forKey: "appearance") ?? "System"
-    provider = d.string(forKey: "provider") ?? "Codex"
+    // A new install drafts gauges with the agent it finds, Claude Code first.
+    provider =
+      d.string(forKey: "provider")
+      ?? (Wishes.providerExecutable("Claude Code") != nil ? "Claude Code" : "Codex")
   }
   func setAppearance() {
     NSApp.appearance =
@@ -326,9 +332,9 @@ final class Model: ObservableObject {
     if let free = r.diskFree, free < 5e9 {
       return ("Startup disk space is low", label + " · " + bytes(free) + " available")
     }
-    if view == "Runs", let run = r.runs?.max(by: { $0.cpu < $1.cpu }), run.cpu > 0 {
+    if view == "Agents", let run = r.runs?.max(by: { $0.cpu < $1.cpu }), run.cpu > 0 {
       return (
-        run.agent + " in " + run.project + " leads run CPU",
+        run.agent + " in " + run.project + " leads agent CPU",
         label + " · " + pct(run.cpu) + " of this Mac · " + bytes(run.resident) + " across "
           + String(run.processes) + " processes"
       )
