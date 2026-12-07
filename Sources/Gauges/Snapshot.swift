@@ -59,6 +59,11 @@
       }
       steps.append { save(window.contentView?.superview, folder, "window-cpu-scrubbed" + suffix) }
       steps.append { model.selection = nil }
+      steps.append {
+        model.folderUsage.scope = .agents
+        model.view = "Disk Space"
+      }
+      steps.append { save(window.contentView?.superview, folder, "window-agent-folders" + suffix) }
       for pane in [Preferences.Pane.general, .runs] {
         steps.append {
           let view = NSHostingView(rootView: Preferences(model: model, pane: pane))

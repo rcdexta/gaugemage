@@ -4,10 +4,48 @@ import SwiftUI
 enum FolderScope: String, CaseIterable {
   case startup = "Startup data"
   case home = "Home"
-  var root: URL {
-    self == .home
-      ? FileManager.default.homeDirectoryForCurrentUser
-      : URL(fileURLWithPath: "/System/Volumes/Data", isDirectory: true)
+  case agents = "Agent folders"
+  /// Where a scan starts. Agent folders are each measured whole.
+  var roots: [URL] {
+    switch self {
+    case .startup: [URL(fileURLWithPath: "/System/Volumes/Data", isDirectory: true)]
+    case .home: [FileManager.default.homeDirectoryForCurrentUser]
+    case .agents: AgentFolders.present()
+    }
+  }
+  /// Reports are cached by the scanned path, as before agent folders existed.
+  var key: String { self == .agents ? "agents" : roots[0].path }
+  /// The folder a row names.
+  func url(_ name: String) -> URL {
+    self == .agents
+      ? URL(fileURLWithPath: (name as NSString).expandingTildeInPath)
+      : roots[0].appendingPathComponent(name)
+  }
+}
+
+/// Folders where coding agents keep sessions, logs and caches, with the agent that owns each.
+enum AgentFolders {
+  static let known = [
+    "~/.codex": "Codex", "~/.gemini": "Gemini CLI and Antigravity", "~/.cursor": "Cursor",
+    "~/.factory": "Droid", "~/.local/share/opencode": "OpenCode", "~/.config/opencode": "OpenCode",
+    "~/.local/share/goose": "Goose", "~/.config/goose": "Goose", "~/.local/share/crush": "Crush",
+    "~/.config/crush": "Crush", "~/.pi": "Pi", "~/.local/share/amp": "Amp", "~/.config/amp": "Amp",
+    "~/.copilot": "Copilot CLI", "~/.qwen": "Qwen Code", "~/.aider": "Aider",
+  ]
+  /// Claude Code's temporary task output.
+  static var claudeTemp: String { "/private/tmp/claude-\(getuid())" }
+  /// The agent for a row's path. Claude Code also owns every ~/.claude* entry: its settings, its
+  /// state file and that file's backups, and folders named for CLAUDE_CONFIG_DIR.
+  static func agent(_ path: String) -> String? {
+    known[path] ?? (path.hasPrefix("~/.claude") || path == claudeTemp ? "Claude Code" : nil)
+  }
+  static func present() -> [URL] {
+    let fm = FileManager.default
+    let home = fm.homeDirectoryForCurrentUser
+    let claude = ((try? fm.contentsOfDirectory(atPath: home.path)) ?? [])
+      .filter { $0.hasPrefix(".claude") }.map { home.appendingPathComponent($0).path }
+    return (known.keys.map { ($0 as NSString).expandingTildeInPath } + claude + [claudeTemp])
+      .filter { fm.fileExists(atPath: $0) }.sorted().map { URL(fileURLWithPath: $0) }
   }
 }
 
@@ -22,10 +60,16 @@ struct FolderReport: Codable {
 
 /// Walk metadata on a background worker. fts stays on the starting volume and never follows links.
 enum FolderScanner {
-  static func scan(_ root: URL, progress: (FolderReport) -> Void) throws -> FolderReport {
-    guard let path = strdup(root.path) else { throw POSIXError(.ENOMEM) }
-    defer { free(path) }
-    let tree = [path, nil].withUnsafeBufferPointer {
+  /// Ranks the first-level folders of one root. With `byRoot`, it measures each root whole, and
+  /// a root it cannot read is skipped.
+  static func scan(_ roots: [URL], byRoot: Bool = false, progress: (FolderReport) -> Void) throws
+    -> FolderReport
+  {
+    guard !roots.isEmpty else { return FolderReport(date: Date(), largest: [], visited: 0, skipped: 0) }
+    let paths: [UnsafeMutablePointer<CChar>?] = roots.map { strdup($0.path) }
+    defer { paths.forEach { free($0) } }
+    guard !paths.contains(nil) else { throw POSIXError(.ENOMEM) }
+    let tree = (paths + [nil]).withUnsafeBufferPointer {
       fts_open($0.baseAddress, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, nil)
     }
     guard let tree else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
@@ -42,7 +86,8 @@ enum FolderScanner {
         $0.allocated == $1.allocated ? $0.name < $1.name : $0.allocated > $1.allocated
       }
       return FolderReport(
-        date: Date(), largest: Array(sorted.prefix(5)), visited: visited, skipped: skipped)
+        date: Date(), largest: Array(sorted.prefix(byRoot ? sorted.count : 5)), visited: visited,
+        skipped: skipped)
     }
     let clock = ContinuousClock()
     var lastProgress = clock.now
@@ -59,13 +104,16 @@ enum FolderScanner {
         let kind = Int32(entry.fts_info)
         if kind == FTS_DP { continue }
         if kind == FTS_ERR || kind == FTS_DNR || kind == FTS_NS || kind == FTS_DC {
-          if entry.fts_level == 0 {
+          if entry.fts_level == 0 && !byRoot {
             throw POSIXError(POSIXErrorCode(rawValue: entry.fts_errno) ?? .EIO)
           }
           skipped += 1
         } else if let stat = entry.fts_statp?.pointee {
-          if entry.fts_level == 0 { device = stat.st_dev }
-          if entry.fts_level == 1 {
+          if entry.fts_level == 0 {
+            device = stat.st_dev
+            if byRoot { folder = (String(cString: entry.fts_path) as NSString).abbreviatingWithTildeInPath }
+          }
+          if entry.fts_level == 1 && !byRoot {
             folder =
               kind == FTS_D && stat.st_dev == device
               ? URL(
@@ -108,8 +156,9 @@ final class FolderUsage: ObservableObject {
       }) ?? [:]
   }
 
-  var displayed: FolderReport? {
-    (running == scope ? partial : nil) ?? reports[scope.root.path]
+  var displayed: FolderReport? { report(scope) }
+  func report(_ target: FolderScope) -> FolderReport? {
+    (running == target ? partial : nil) ?? reports[target.key]
   }
 
   func start() {
@@ -120,7 +169,7 @@ final class FolderUsage: ObservableObject {
     running = target
     worker = Task.detached(priority: .background) { [weak self] in
       do {
-        let report = try FolderScanner.scan(target.root) { value in
+        let report = try FolderScanner.scan(target.roots, byRoot: target == .agents) { value in
           DispatchQueue.main.async { [weak self] in self?.partial = value }
         }
         try Task.checkCancellation()
@@ -136,7 +185,7 @@ final class FolderUsage: ObservableObject {
 
   private func finish(_ report: FolderReport?, target: FolderScope, error: String? = nil) {
     if let report {
-      reports[target.root.path] = report
+      reports[target.key] = report
       if let data = try? JSONEncoder().encode(reports) {
         UserDefaults.standard.set(data, forKey: cacheKey)
       }

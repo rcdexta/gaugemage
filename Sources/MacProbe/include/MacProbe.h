@@ -3,7 +3,7 @@
 
 typedef struct {
   int32_t pid, ppid;
-  uint64_t start, time_ns, resident;
+  uint64_t start, time_ns, resident, written;
   char name[128];
 } GMProcess;
 int gm_processes(GMProcess *rows, int capacity);

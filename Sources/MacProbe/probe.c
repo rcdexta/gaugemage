@@ -35,6 +35,7 @@ int gm_processes(GMProcess *rows, int capacity) {
         (uint64_t)((long double)(info.ri_user_time + info.ri_system_time) *
                    clock.numer / clock.denom);
     p->resident = info.ri_resident_size;
+    p->written = info.ri_diskio_byteswritten;
     ++n;
   }
   free(pids);

@@ -1,3 +1,4 @@
+import MacProbe
 import XCTest
 
 @testable import Gauges
@@ -96,6 +97,38 @@ final class RunsTests: XCTestCase {
     XCTAssertNil(Runs.kind(arguments: ["node"]))
     XCTAssertTrue(Runs.interpreter("Python") && Runs.interpreter("python3.12") && Runs.interpreter("bun"))
     XCTAssertEqual(Runs.kind(pid: 0, name: "agy"), "agy")
+  }
+
+  func testRunTotalsWhatItsProcessesWriteAndHistoryKeepsIt() {
+    let tracker = RunTracker()
+    let tree = [
+      RunProcess(pid: getpid(), ppid: getppid(), name: "claude", load: 0, resident: 0, wrote: 1000),
+      RunProcess(pid: Int32.max - 1, ppid: getpid(), name: "zsh", load: 0, resident: 0, wrote: 24),
+    ]
+    XCTAssertEqual(tracker.sample(tree, cores: 8).first?.written, 1024)
+    let run = tracker.sample(tree, cores: 8).first
+    XCTAssertEqual(run?.written, 2048)
+    XCTAssertEqual(RunReading.expand(run.map { [$0.details] }, run.map { [$0.load] } ?? [])?.first?.written, 2048)
+  }
+
+  func testProbeCountsBytesThisProcessWritesToDisk() throws {
+    func written() -> UInt64 {
+      var rows = [GMProcess](repeating: GMProcess(), count: max(4096, Int(proc_listallpids(nil, 0)) * 2))
+      let n = Int(gm_processes(&rows, Int32(rows.count)))
+      return rows.prefix(n).first { $0.pid == getpid() }?.written ?? 0
+    }
+    let before = written()
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { unlink(path) }
+    let fd = open(path, O_CREAT | O_WRONLY, 0o600)
+    XCTAssertGreaterThanOrEqual(fd, 0)
+    // Past the page cache, so the bytes reach the disk inside this test.
+    _ = fcntl(fd, F_NOCACHE, 1)
+    let chunk = [UInt8](repeating: 7, count: 1 << 20)
+    for _ in 0..<4 { XCTAssertEqual(write(fd, chunk, chunk.count), chunk.count) }
+    fsync(fd)
+    close(fd)
+    XCTAssertGreaterThanOrEqual(written() - before, 4 << 20)
   }
 
   func testArgumentsOfThisProcessAreRead() {

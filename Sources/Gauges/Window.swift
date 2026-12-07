@@ -405,6 +405,8 @@ struct MainWindow: View {
         Stat("Idle", "\(runs.filter { $0.state == "idle" }.count)")
         Stat("CPU across agents", pct(runs.reduce(0) { $0 + $1.cpu }))
         Stat("Memory across agents", bytes(runs.reduce(0) { $0 + $1.resident }))
+        Stat("Written by agents", bytes(runs.reduce(0) { $0 + ($1.written ?? 0) }))
+        AgentFoldersStat(usage: model.folderUsage) { model.view = "Disk Space" }
         Spacer()
         if !runs.contains(where: { $0.hooked == true }) {
           VStack(alignment: .trailing, spacing: 3) {
@@ -624,6 +626,13 @@ private struct RunTable: View {
           Text(row.ended == nil ? bytes(row.run.resident) : "—").monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .trailing)
         }.width(70)
+        TableColumn("Written", value: \.written) { row in
+          Text(row.run.written.map { bytes($0) } ?? "—").monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .help(
+              "Bytes the session's processes wrote to disk, including files they later deleted. Processes that ended before GaugeMage saw them are not counted."
+            )
+        }.width(70)
         TableColumn("Processes", value: \.processes) { row in
           Text(row.ended == nil ? String(row.run.processes) : "—").monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -751,27 +760,74 @@ private struct FolderTable: View {
   @ObservedObject var usage: FolderUsage
   let query: String
   @State private var order = [KeyPathComparator(\FolderSize.allocated, order: .reverse)]
+  @State private var picked: FolderSize.ID?
   var body: some View {
     let rows = (usage.displayed?.largest ?? []).filter {
       query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
+        || AgentFolders.agent($0.name)?.localizedCaseInsensitiveContains(query) == true
     }
     if rows.isEmpty {
       ContentUnavailableView(
         usage.running == nil ? "No scan yet" : "Scanning…", systemImage: "internaldrive",
         description: Text(
-          "Scan ranks the five largest folders by allocated bytes. GaugeMage reads the disk only when you ask."
+          (usage.scope == .agents
+            ? "Scan measures the folders where coding agents keep sessions, logs and caches."
+            : "Scan ranks the five largest folders by allocated bytes.")
+            + " GaugeMage reads the disk only when you ask."
         ))
     } else {
-      Table(rows.sorted(using: order), sortOrder: $order) {
+      Table(rows.sorted(using: order), selection: $picked, sortOrder: $order) {
         TableColumn("Folder", value: \.name) { row in
-          Label(row.name, systemImage: "folder").lineLimit(1)
+          Label {
+            Text(row.name)
+              + Text(usage.scope == .agents ? AgentFolders.agent(row.name).map { "  " + $0 } ?? "" : "")
+              .foregroundStyle(.secondary)
+          } icon: {
+            Image(systemName: "folder")
+          }.lineLimit(1)
         }
         .width(min: 160, ideal: 280)
         TableColumn("Allocated", value: \.allocated) { row in
           Text(bytes(Double(row.allocated))).monospacedDigit().frame(
             maxWidth: .infinity, alignment: .trailing)
         }.width(min: 80, ideal: 100)
-      }.denseTable()
+      }
+      .denseTable()
+      .contextMenu(forSelectionType: FolderSize.ID.self) { ids in
+        if let name = ids.first {
+          Button("Reveal in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([usage.scope.url(name)])
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The agent folders' total from the last scan, in the Agents footer. It scans only when asked.
+private struct AgentFoldersStat: View {
+  @ObservedObject var usage: FolderUsage
+  let show: () -> Void
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text("Agent folders").font(.ui(.caption)).foregroundStyle(.secondary)
+      if usage.running == .agents {
+        ProgressView().controlSize(.mini)
+      } else if let report = usage.report(.agents) {
+        Button(bytes(Double(report.largest.reduce(0) { $0 + $1.allocated }))) {
+          usage.scope = .agents
+          show()
+        }
+        .buttonStyle(.link).font(.ui(size: 12, weight: .medium)).monospacedDigit()
+        .help("Scanned " + stamp(report.date) + ". Show each folder in Disk Space.")
+      } else {
+        Button("Measure") {
+          usage.scope = .agents
+          usage.start()
+        }
+        .controlSize(.mini).disabled(usage.running != nil)
+        .help("Measure the folders where coding agents keep sessions, logs and caches")
+      }
     }
   }
 }
@@ -791,7 +847,7 @@ private struct FolderControls: View {
         } else {
           Button(usage.displayed == nil ? "Scan" : "Rescan") { usage.start() }
         }
-      }.controlSize(.small)
+      }.controlSize(.small).fixedSize()
       if let error = usage.error {
         Text(error).font(.ui(.caption)).foregroundStyle(InstrumentTheme.warning)
       } else if let report = usage.displayed, usage.running == nil {

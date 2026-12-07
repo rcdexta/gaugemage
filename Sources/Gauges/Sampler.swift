@@ -50,7 +50,7 @@ final class Sampler {
   private let clocks = gm_clocks_open()
   deinit { gm_clocks_close(clocks) }
   private var previousTicks = [UInt32](), previousTime = ProcessInfo.processInfo.systemUptime
-  private var previousProcs = [Int32: (UInt64, UInt64)]()
+  private var previousProcs = [Int32: (UInt64, UInt64, UInt64)]()
   private var fullNames = [Int32: (start: UInt64, name: String)]()
   private let network = NetworkLinks()
   private var previousSwapouts: UInt64?
@@ -90,12 +90,16 @@ final class Sampler {
     let n = Int(gm_processes(&raw, Int32(cap)))
     var procs = [ProcRow]()
     var rollup = [String: Double]()
-    var next = [Int32: (UInt64, UInt64)]()
+    var next = [Int32: (UInt64, UInt64, UInt64)]()
     var tree = [RunProcess]()
     tree.reserveCapacity(n)
     for i in 0..<n {
       var r = raw[i]
-      next[r.pid] = (r.start, r.time_ns)
+      next[r.pid] = (r.start, r.time_ns, r.written)
+      // Bytes written to disk since the last sample. A process seen for the first time counts all
+      // of its writes, so a session's total includes what it wrote before GaugeMage started.
+      let before = previousProcs[r.pid].flatMap { $0.0 == r.start && r.written >= $0.2 ? $0.2 : nil }
+      let wrote = Double(r.written - (before ?? 0))
       var name = withUnsafeBytes(of: &r.name) {
         String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
       }
@@ -113,11 +117,13 @@ final class Sampler {
         }
       }
       guard valid, let prev = previousProcs[r.pid], prev.0 == r.start, r.time_ns >= prev.1 else {
-        tree.append(RunProcess(pid: r.pid, ppid: r.ppid, name: name, load: 0, resident: Double(r.resident)))
+        tree.append(
+          RunProcess(pid: r.pid, ppid: r.ppid, name: name, load: 0, resident: Double(r.resident), wrote: wrote))
         continue
       }
       let load = min(100, Double(r.time_ns - prev.1) / 1e9 / elapsed / Double(count) * 100)
-      tree.append(RunProcess(pid: r.pid, ppid: r.ppid, name: name, load: load, resident: Double(r.resident)))
+      tree.append(
+        RunProcess(pid: r.pid, ppid: r.ppid, name: name, load: load, resident: Double(r.resident), wrote: wrote))
       if load > 0 { rollup[name, default: 0] += load }
       procs.append(ProcRow(pid: r.pid, name: name, cpu: load, resident: Double(r.resident)))
     }

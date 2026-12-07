@@ -155,6 +155,7 @@
       <div class="kicker">[01] agents</div>
       <h2>Which agent is using your Mac?</h2>
       <p class="lede">GaugeMage finds coding agents in the process list: Claude Code, Codex, Antigravity, OpenCode, Pi, Gemini CLI, Cursor Agent, Droid, Amp, Copilot CLI and more. It adds up the CPU, memory and process count of each agent's whole process tree, so a status reads "Active · rustc", not just "Active". With the optional hooks, an agent that's waiting on your approval or your reply turns purple, so you know which terminal to go back to. Click an agent in the menu bar and the window opens on its Agents tab.</p>
+      <p class="lede">Agents also fill your disk. The Agents tab shows how much each session wrote, and one click measures the folders where agents keep sessions, logs and caches. GaugeMage reads those folders only when you ask, and never deletes anything.</p>
     </div>
 
     <div class="frame">
@@ -193,19 +194,21 @@
                 <div class="lane" data-lane="bill"><div class="lane-k"><span class="lane-t"><b>billing · 11:58</b><span data-v="bill">3.1%</span></span><span class="lane-s">Claude Code · Active · node</span></div><div class="lane-g"><svg viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg></div></div>
                 <div class="lane"><div class="lane-k"><span class="lane-t"><b>docs · 11:40</b><span>0.0%</span></span><span class="lane-s">Claude Code · Idle since 12:17</span></div><div class="lane-g"><svg viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true"><path class="stroke gray" d="M0 95 L44 95"/></svg></div></div>
               </div>
-              <div class="runrow runhead"><span></span><span>Project</span><span>Agent</span><span>Status ⌃</span><span class="r">% CPU</span><span class="r">Memory</span><span class="r">Processes</span><span>Started</span></div>
-              <div class="runrow"><span class="glyph wait"><svg class="ic"><use href="#i-hand"/></svg></span><b>infra</b><span class="soft">Claude Code</span><span class="wait">Waiting for approval · Bash</span><span class="r">0.0</span><span class="r soft">261 MB</span><span class="r soft">4</span><span class="dim">11:52</span></div>
-              <div class="runrow alt"><span class="glyph wait"><svg class="ic"><use href="#i-bubble"/></svg></span><b>web</b><span class="soft">Codex</span><span class="wait">Waiting for your reply</span><span class="r">0.0</span><span class="r soft">41 MB</span><span class="r soft">1</span><span class="dim">12:09</span></div>
-              <div class="runrow"><span class="glyph"><i class="dot"></i></span><b>api</b><span class="soft">Claude Code</span><span class="soft">Active · rustc</span><span class="r" data-v="apiRow">24.0</span><span class="r soft">2.1 GB</span><span class="r soft">31</span><span class="dim">12:02</span></div>
-              <div class="runrow alt"><span class="glyph"><i class="dot"></i></span><b>billing</b><span class="soft">Claude Code</span><span class="soft">Active · node</span><span class="r" data-v="billRow">3.1</span><span class="r soft">946 MB</span><span class="r soft">24</span><span class="dim">11:58</span></div>
-              <div class="runrow"><span class="glyph"><i class="ring"></i></span><b>docs</b><span class="soft">Claude Code</span><span class="soft">Idle since 12:17</span><span class="r">0.0</span><span class="r soft">684 MB</span><span class="r soft">10</span><span class="dim">11:40</span></div>
-              <div class="runrow alt ended"><span class="glyph"><i class="dash"></i></span><b>scratch</b><span class="soft">Codex</span><span>Ended 12:20</span><span class="r">—</span><span class="r">—</span><span class="r">—</span><span class="dim">11:44</span></div>
+              <div class="runrow runhead"><span></span><span>Project</span><span>Agent</span><span>Status ⌃</span><span class="r">% CPU</span><span class="r">Memory</span><span class="r">Written</span><span class="r">Processes</span><span>Started</span></div>
+              <div class="runrow"><span class="glyph wait"><svg class="ic"><use href="#i-hand"/></svg></span><b>infra</b><span class="soft">Claude Code</span><span class="wait">Waiting for approval · Bash</span><span class="r">0.0</span><span class="r soft">261 MB</span><span class="r soft">48 MB</span><span class="r soft">4</span><span class="dim">11:52</span></div>
+              <div class="runrow alt"><span class="glyph wait"><svg class="ic"><use href="#i-bubble"/></svg></span><b>web</b><span class="soft">Codex</span><span class="wait">Waiting for your reply</span><span class="r">0.0</span><span class="r soft">41 MB</span><span class="r soft">3 MB</span><span class="r soft">1</span><span class="dim">12:09</span></div>
+              <div class="runrow"><span class="glyph"><i class="dot"></i></span><b>api</b><span class="soft">Claude Code</span><span class="soft">Active · rustc</span><span class="r" data-v="apiRow">24.0</span><span class="r soft">2.1 GB</span><span class="r soft">6.2 GB</span><span class="r soft">31</span><span class="dim">12:02</span></div>
+              <div class="runrow alt"><span class="glyph"><i class="dot"></i></span><b>billing</b><span class="soft">Claude Code</span><span class="soft">Active · node</span><span class="r" data-v="billRow">3.1</span><span class="r soft">946 MB</span><span class="r soft">410 MB</span><span class="r soft">24</span><span class="dim">11:58</span></div>
+              <div class="runrow"><span class="glyph"><i class="ring"></i></span><b>docs</b><span class="soft">Claude Code</span><span class="soft">Idle since 12:17</span><span class="r">0.0</span><span class="r soft">684 MB</span><span class="r soft">22 MB</span><span class="r soft">10</span><span class="dim">11:40</span></div>
+              <div class="runrow alt ended"><span class="glyph"><i class="dash"></i></span><b>scratch</b><span class="soft">Codex</span><span>Ended 12:20</span><span class="r">—</span><span class="r">—</span><span class="r">1.3 GB</span><span class="r">—</span><span class="dim">11:44</span></div>
               <div class="win-foot">
                 <span class="stat"><span class="stat-k">Active</span><b>2</b></span>
                 <span class="stat"><span class="stat-k">Waiting</span><b>2</b></span>
                 <span class="stat"><span class="stat-k">Idle</span><b>1</b></span>
                 <span class="stat"><span class="stat-k">CPU across agents</span><b data-v="runsCpu">27.1%</b></span>
                 <span class="stat"><span class="stat-k">Memory across agents</span><b>4.0 GB</b></span>
+                <span class="stat"><span class="stat-k">Written by agents</span><b>6.7 GB</b></span>
+                <span class="stat"><span class="stat-k">Agent folders</span><b class="link">38.4 GB</b></span>
               </div>
             </div>
           </div>
@@ -220,6 +223,7 @@
           <div class="cm"># what gaugemage keeps from an agent</div>
           <div class="add">+ cpu, memory and process count of its process tree</div>
           <div class="add">+ working folder and start time</div>
+          <div class="add">+ bytes its processes write to disk, never file names</div>
           <div class="cm"># with the optional hooks, from each hook event:</div>
           <div class="add">+ event name, notification type, tool name</div>
           <div class="add">+ session id, transcript path, process id</div>
@@ -488,7 +492,7 @@
     <ul class="points end">
       <li><em>Floating windows.</em> Float CPU &amp; GPU opens an always-on-top chip meter with a minute of history. Any gauge can float, and floating windows snap together at the edges.</li>
       <li><em>Memory.</em> Pressure, swap and compressed memory, with apps and agents ranked by memory.</li>
-      <li><em>Disk Space.</em> Capacity, reads and writes, and Largest folders: an on-demand scan of the five largest.</li>
+      <li><em>Disk Space.</em> Capacity, reads and writes, and Largest folders: an on-demand scan of the five largest, or of every folder your coding agents keep, with Reveal in Finder.</li>
     </ul>
   </div>
 </section>

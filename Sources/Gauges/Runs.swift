@@ -15,6 +15,9 @@ struct RunReading: Codable, Identifiable, Equatable {
   var tool: String? = nil
   /// True when an installed hook reported this run. Approval state is only known with a hook.
   var hooked: Bool? = nil
+  /// Bytes the process tree wrote to disk, including files it deleted. A process counts from its
+  /// start, so a run that began before GaugeMage still shows what its live processes wrote.
+  var written: Double? = nil
   /// A wait for approval that began within the last hour. Older waits are usually
   /// sessions left open, so they stay in the Runs list but do not raise the banner.
   func waitsNow(at date: Date) -> Bool {
@@ -25,13 +28,13 @@ struct RunReading: Codable, Identifiable, Equatable {
   /// line writes the full runs again.
   var details: RunReading { with(RunLoad(p: pid, c: 0, r: 0, n: 0, s: "")) }
   var load: RunLoad {
-    RunLoad(p: pid, c: cpu, r: resident, n: processes, s: state, b: busiest, w: since)
+    RunLoad(p: pid, c: cpu, r: resident, n: processes, s: state, b: busiest, w: since, d: written)
   }
   func with(_ load: RunLoad) -> RunReading {
     RunReading(
       pid: pid, agent: agent, directory: directory, started: started, cpu: load.c,
       resident: load.r, processes: load.n, busiest: load.b, state: load.s, since: load.w,
-      tool: tool, hooked: hooked)
+      tool: tool, hooked: hooked, written: load.d)
   }
   /// The full runs of a slim history line: the last full line's details, matched by pid, with
   /// this line's loads in this line's order. nil when a load has no details, so a mismatch
@@ -58,8 +61,8 @@ struct RunReading: Codable, Identifiable, Equatable {
 struct RunLoad: Codable, Equatable {
   /// pid, CPU, resident memory, process count and state.
   let p: Int32, c: Double, r: Double, n: Int, s: String
-  /// The busiest descendant, and when the state began.
-  var b: String? = nil, w: Date? = nil
+  /// The busiest descendant, when the state began, and the bytes written to disk.
+  var b: String? = nil, w: Date? = nil, d: Double? = nil
 }
 
 enum Runs {
@@ -215,6 +218,8 @@ struct RunRow: Identifiable {
   var cpu: Double { ended == nil ? run.cpu : -1 }
   var resident: Double { ended == nil ? run.resident : -1 }
   var processes: Int { ended == nil ? run.processes : -1 }
+  /// A total, so an ended run keeps it.
+  var written: Double { run.written ?? -1 }
   var status: String {
     if let ended { return "Ended " + shortStamp(ended) }
     switch run.state {
@@ -236,12 +241,16 @@ func elapsed(_ seconds: TimeInterval) -> String {
 
 struct RunProcess {
   let pid: Int32, ppid: Int32, name: String, load: Double, resident: Double
+  /// Bytes written to disk since the previous sample.
+  var wrote: Double = 0
 }
 
 /// Runs in the recorder process. Hook events arrive through a file that hooks append to.
 final class RunTracker {
   private var meta = [Int32: (directory: String, started: Date)]()
   private var lastActive = [Int32: Date]()
+  /// Bytes each run wrote to disk. A process that starts and exits between two samples is missed.
+  private var written = [Int32: Double]()
   private var latest = [Int32: HookEvent]()
   private var offset: UInt64 = 0
   /// Process to run, from the latest sample.
@@ -311,6 +320,7 @@ final class RunTracker {
       // Two percent of one core separates a working agent from one at its prompt. An agent that
       // waits on its model uses little CPU, but it streams the reply.
       let bytes = members.reduce(0) { $0 + (network[$1.pid] ?? 0) }
+      written[pid, default: 0] += members.reduce(0) { $0 + $1.wrote }
       if cpu * Double(cores) >= 2 || bytes >= Runs.workingRate { lastActive[pid] = now }
       let event = group.compactMap { latest[$0.root.pid] }.max { $0.t < $1.t }.flatMap {
         $0.t >= started.timeIntervalSince1970 - 1 ? $0 : nil
@@ -339,11 +349,12 @@ final class RunTracker {
           directory: info.directory, started: started, cpu: (cpu * 100).rounded() / 100,
           resident: members.reduce(0) { $0 + $1.resident }.rounded(), processes: members.count,
           busiest: busiest, state: state, since: since, tool: tool,
-          hooked: event == nil ? nil : true))
+          hooked: event == nil ? nil : true, written: written[pid]))
     }
     let alive = Set(roots.map(\.pid))
     meta = meta.filter { alive.contains($0.key) }
     lastActive = lastActive.filter { alive.contains($0.key) }
+    written = written.filter { alive.contains($0.key) }
     latest = latest.filter { alive.contains($0.key) }
     return runs.sorted {
       (Runs.rank[$0.state] ?? 9, $1.cpu) < (Runs.rank[$1.state] ?? 9, $0.cpu)
