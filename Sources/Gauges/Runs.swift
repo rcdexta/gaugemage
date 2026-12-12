@@ -253,10 +253,16 @@ final class RunTracker {
   private var written = [Int32: Double]()
   private var latest = [Int32: HookEvent]()
   private var offset: UInt64 = 0
+  private let eventsFile: URL
+  /// When each run process was first seen. Processes alive at the first sample count as old.
+  private var seen = [Int32: Date]()
+  private var sampled = false
   /// Process to run, from the latest sample.
   private(set) var owner = [Int32: Int32]()
   /// Script agents by pid, read from each interpreter's arguments once.
   private var scripts = [Int32: (name: String, kind: String?)]()
+
+  init(events: URL = Runs.events) { eventsFile = events }
 
   private func script(_ p: RunProcess) -> String? {
     guard Runs.interpreter(p.name) else { return nil }
@@ -314,6 +320,9 @@ final class RunTracker {
       let members = group.flatMap(\.members)
       for member in members { owner[member.pid] = pid }
       let roots = Set(group.map(\.root.pid))
+      for member in members where seen[member.pid] == nil { seen[member.pid] = sampled ? now : .distantPast }
+      // Claude Code keeps the Mac awake with caffeinate while a turn is open, even during a request.
+      let work = members.filter { !roots.contains($0.pid) && $0.name != "caffeinate" }
       let cpu = members.reduce(0) { $0 + $1.load }
       let busiest = members.filter { !roots.contains($0.pid) }.max { $0.load < $1.load }
         .flatMap { $0.load * Double(cores) >= 1 ? $0.name : nil }
@@ -331,11 +340,12 @@ final class RunTracker {
       if let event {
         let at = Date(timeIntervalSince1970: event.t)
         switch event.event {
-        case "PermissionRequest" where !answered(event, pid):
-          state = "waiting"
+        case "PermissionRequest" where !answered(event, work, now: now):
+          // Claude Code asks its questions through the approval prompt.
+          state = event.tool == "AskUserQuestion" ? "input" : "waiting"
           since = at
-          tool = event.tool
-        case "Notification" where !answered(event, pid):
+          tool = state == "waiting" ? event.tool : nil
+        case "Notification" where !answered(event, work, now: now):
           state = "input"
           since = at
         case "Stop" where state == "idle":
@@ -356,24 +366,26 @@ final class RunTracker {
     lastActive = lastActive.filter { alive.contains($0.key) }
     written = written.filter { alive.contains($0.key) }
     latest = latest.filter { alive.contains($0.key) }
+    seen = seen.filter { owner[$0.key] != nil }
+    sampled = true
     return runs.sorted {
       (Runs.rank[$0.state] ?? 9, $1.cpu) < (Runs.rank[$1.state] ?? 9, $0.cpu)
     }
   }
 
-  /// Work in the process tree or a transcript write after the request means someone answered it.
-  /// No hook fires between an approval and the end of a long command, so activity is the signal.
-  private func answered(_ event: HookEvent, _ pid: Int32) -> Bool {
-    if let active = lastActive[pid], active.timeIntervalSince1970 > event.t + 2 { return true }
-    guard let path = event.transcript,
-      let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[
-        .modificationDate] as? Date
-    else { return false }
-    return modified.timeIntervalSince1970 > event.t + 2
+  /// A process that starts after the request and runs for 10 seconds means someone answered it,
+  /// because no hook fires between an approval and the end of a long command. A shorter process
+  /// is often a hook that announces the request, such as a sound. CPU is no signal: an agent
+  /// uses about 2 percent of a core to draw its prompt. A transcript write is no signal either,
+  /// because two agent processes can share one session.
+  private func answered(_ event: HookEvent, _ work: [RunProcess], now: Date) -> Bool {
+    work.contains { p in
+      seen[p.pid].map { $0.timeIntervalSince1970 > event.t && now.timeIntervalSince($0) >= 10 } == true
+    }
   }
 
   private func readHookEvents() {
-    guard let handle = try? FileHandle(forUpdating: Runs.events) else { return }
+    guard let handle = try? FileHandle(forUpdating: eventsFile) else { return }
     defer { try? handle.close() }
     let size = (try? handle.seekToEnd()) ?? 0
     if size < offset { offset = 0 }

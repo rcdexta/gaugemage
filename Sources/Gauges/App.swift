@@ -98,7 +98,7 @@ struct Preferences: View {
               Text(target.label)
               Text(
                 target.agent
-                  + (target.agent == "Codex" ? " · asks you to review a new hook before it runs it" : ""))
+                  + (target.agent == "Codex" ? " · runs the hook only after you trust it with /hooks in Codex" : ""))
             }
           }
           if let problem {

@@ -85,6 +85,39 @@ final class RunsTests: XCTestCase {
       RunTracker().sample([me], cores: 8, network: [getpid(): 4000]).first?.state, "active")
   }
 
+  func testApprovalWaitLastsUntilWorkStarts() throws {
+    let events = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: events) }
+    func post(_ event: String, tool: String, at t: Date) throws {
+      let line = HookEvent(t: t.timeIntervalSince1970, agent: "claude", pid: getpid(), event: event, tool: tool)
+      let handle = try FileHandle(forWritingTo: events)
+      defer { try? handle.close() }
+      try handle.seekToEnd()
+      try handle.write(contentsOf: JSONEncoder().encode(line) + Data([10]))
+    }
+    FileManager.default.createFile(atPath: events.path, contents: nil)
+    let tracker = RunTracker(events: events)
+    let start = Date()
+    // The agent draws its prompt at 3 percent of one core, which is not an answer.
+    let agent = RunProcess(pid: getpid(), ppid: getppid(), name: "claude", load: 3.0 / 8, resident: 0)
+    let command = RunProcess(pid: Int32.max - 1, ppid: getpid(), name: "zsh", load: 0, resident: 0)
+    // Claude Code restarts its keep-awake helper while the dialog is open.
+    let awake = RunProcess(pid: Int32.max - 2, ppid: getpid(), name: "caffeinate", load: 0, resident: 0)
+    XCTAssertEqual(tracker.sample([agent], cores: 8, now: start).first?.state, "active")
+    try post("PermissionRequest", tool: "Bash", at: start)
+    XCTAssertEqual(tracker.sample([agent, awake], cores: 8, now: start + 2).first?.state, "waiting")
+    XCTAssertEqual(tracker.sample([agent, awake], cores: 8, now: start + 20).first?.tool, "Bash")
+    // A hook that announces the request, such as a sound, runs for a few seconds.
+    XCTAssertEqual(tracker.sample([agent, awake, command], cores: 8, now: start + 22).first?.state, "waiting")
+    XCTAssertEqual(tracker.sample([agent, awake, command], cores: 8, now: start + 26).first?.state, "waiting")
+    // The approved command keeps running.
+    XCTAssertNotEqual(tracker.sample([agent, awake, command], cores: 8, now: start + 32).first?.state, "waiting")
+    try post("PermissionRequest", tool: "AskUserQuestion", at: start + 40)
+    let question = tracker.sample([agent], cores: 8, now: start + 42).first
+    XCTAssertEqual(question?.state, "input")
+    XCTAssertNil(question?.tool)
+  }
+
   func testScriptAgentsAreFoundByTheScriptTheyRun() {
     XCTAssertEqual(Runs.kind(arguments: ["node", "/opt/homebrew/bin/gemini", "-y"]), "gemini")
     XCTAssertEqual(Runs.kind(arguments: ["node", "--no-warnings", "/Users/me/.npm/bin/pi"]), "pi")
