@@ -1,4 +1,5 @@
 import Darwin
+import MacProbe
 import SwiftUI
 
 enum FolderScope: String, CaseIterable {
@@ -58,84 +59,60 @@ struct FolderReport: Codable {
   let date: Date, largest: [FolderSize], visited: Int, skipped: Int
 }
 
-/// Walk metadata on a background worker. fts stays on the starting volume and never follows links.
+/// Measures folders in parallel with getattrlistbulk, as dfdu does. Each folder stays on its own
+/// volume and never follows links. A scan runs only when asked, so it uses up to 8 cores.
 enum FolderScanner {
   /// Ranks the first-level folders of one root. With `byRoot`, it measures each root whole, and
   /// a root it cannot read is skipped.
   static func scan(_ roots: [URL], byRoot: Bool = false, progress: (FolderReport) -> Void) throws
     -> FolderReport
   {
-    guard !roots.isEmpty else { return FolderReport(date: Date(), largest: [], visited: 0, skipped: 0) }
-    let paths: [UnsafeMutablePointer<CChar>?] = roots.map { strdup($0.path) }
-    defer { paths.forEach { free($0) } }
-    guard !paths.contains(nil) else { throw POSIXError(.ENOMEM) }
-    let tree = (paths + [nil]).withUnsafeBufferPointer {
-      fts_open($0.baseAddress, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, nil)
+    let measured: [(name: String, path: String)]
+    if byRoot {
+      measured = roots.map { (($0.path as NSString).abbreviatingWithTildeInPath, $0.path) }
+    } else if let root = roots.first {
+      var volume = stat()
+      guard lstat(root.path, &volume) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+      // Folders only, on the root's volume: a mount point or a link is another tree.
+      measured = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted().compactMap { name in
+        let path = root.appendingPathComponent(name).path
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_dev == volume.st_dev
+        else { return nil }
+        return (name, path)
+      }
+    } else {
+      measured = []
     }
-    guard let tree else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-    defer { fts_close(tree) }
-    var totals = [String: Int64]()
-    var linkedFiles = Set<ino_t>()
-    var folder: String?
-    var device: dev_t?
-    var visited = 0
-    var skipped = 0
+    guard let job = gm_du_open() else { throw POSIXError(.ENOMEM) }
+    defer { gm_du_close(job) }
+    for entry in measured { gm_du_add(job, entry.path) }
     func report() -> FolderReport {
-      let sizes: [FolderSize] = totals.map { FolderSize(name: $0.key, allocated: $0.value) }
+      var visited: Int64 = 0
+      var skipped: Int64 = 0
+      gm_du_counts(job, &visited, &skipped)
+      let sizes = measured.indices.compactMap { i -> FolderSize? in
+        let total = gm_du_total(job, Int32(i))
+        return total < 0 ? nil : FolderSize(name: measured[i].name, allocated: total)
+      }
       let sorted = sizes.sorted {
         $0.allocated == $1.allocated ? $0.name < $1.name : $0.allocated > $1.allocated
       }
       return FolderReport(
-        date: Date(), largest: Array(sorted.prefix(byRoot ? sorted.count : 5)), visited: visited,
-        skipped: skipped)
+        date: Date(), largest: Array(sorted.prefix(byRoot ? sorted.count : 5)), visited: Int(visited),
+        skipped: Int(skipped))
     }
-    let clock = ContinuousClock()
-    var lastProgress = clock.now
-    while true {
-      try Task.checkCancellation()
-      let deadline = clock.now.advanced(by: .milliseconds(4))
-      for _ in 0..<512 {
-        errno = 0
-        guard let pointer = fts_read(tree) else {
-          if errno != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-          return report()
-        }
-        let entry = pointer.pointee
-        let kind = Int32(entry.fts_info)
-        if kind == FTS_DP { continue }
-        if kind == FTS_ERR || kind == FTS_DNR || kind == FTS_NS || kind == FTS_DC {
-          if entry.fts_level == 0 && !byRoot {
-            throw POSIXError(POSIXErrorCode(rawValue: entry.fts_errno) ?? .EIO)
-          }
-          skipped += 1
-        } else if let stat = entry.fts_statp?.pointee {
-          if entry.fts_level == 0 {
-            device = stat.st_dev
-            if byRoot { folder = (String(cString: entry.fts_path) as NSString).abbreviatingWithTildeInPath }
-          }
-          if entry.fts_level == 1 && !byRoot {
-            folder =
-              kind == FTS_D && stat.st_dev == device
-              ? URL(
-                fileURLWithFileSystemRepresentation: entry.fts_path, isDirectory: true,
-                relativeTo: nil
-              ).lastPathComponent : nil
-          }
-          if let folder, stat.st_dev == device,
-            kind == FTS_D || stat.st_nlink <= 1 || linkedFiles.insert(stat.st_ino).inserted
-          {
-            totals[folder, default: 0] += Int64(stat.st_blocks) * 512
-          }
-        }
-        visited += 1
-        if clock.now >= deadline { break }
-      }
-      if lastProgress.duration(to: clock.now) >= .seconds(1) {
-        progress(report())
-        lastProgress = clock.now
-      }
-      Thread.sleep(forTimeInterval: 0.045)
+    let done = DispatchSemaphore(value: 0)
+    let threads = Int32(min(8, ProcessInfo.processInfo.activeProcessorCount))
+    Thread.detachNewThread {
+      gm_du_run(job, threads)
+      done.signal()
     }
+    while done.wait(timeout: .now() + 1) == .timedOut {
+      if Task.isCancelled { gm_du_cancel(job) } else { progress(report()) }
+    }
+    try Task.checkCancellation()
+    return report()
   }
 }
 

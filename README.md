@@ -39,9 +39,9 @@ Approval tracking is optional. In **Settings → Runs**, choose **Install** for 
 
 ## Largest folders
 
-In Disk Space, choose **Startup data** or **Home**, then **Scan**. The list ranks the five largest immediate folders by allocated bytes, including hidden folders and their contents. Scanning runs on demand at background priority, pauses between batches, and can be cancelled. The last completed ranking for each scope is cached locally with its scan time. Opening Disk Space never starts a walk.
+In Disk Space, choose **Startup data** or **Home**, then **Scan**. The list ranks the five largest immediate folders by allocated bytes, including hidden folders and their contents. Scanning runs only on demand and can be cancelled. It reads about a thousand entries per system call on up to 8 threads at utility priority, so other work on the Mac comes first. A home folder with 9 million entries takes about 30 seconds. The last completed ranking for each scope is cached locally with its scan time. Opening Disk Space never starts a walk.
 
-The scan stays on one volume, skips unreadable entries, follows no symbolic links, and counts hard-linked files once per scan. APFS clones can share blocks, so a folder’s displayed allocation can exceed what deleting it would free.
+The scan stays on one volume, skips unreadable entries, follows no symbolic links, and counts hard-linked files once per scan. APFS clones can share blocks, so a folder’s displayed allocation can exceed the space that deleting it frees.
 
 ## Make a gauge
 

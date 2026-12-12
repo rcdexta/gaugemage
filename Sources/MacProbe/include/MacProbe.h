@@ -23,3 +23,16 @@ typedef struct GMClocks GMClocks;
 GMClocks *gm_clocks_open(void);
 void gm_clocks_close(GMClocks *source);
 CFDictionaryRef gm_clocks_sample(GMClocks *source) CF_RETURNS_RETAINED;
+
+/// Allocated bytes under each root, on the root's own volume, read with getattrlistbulk on
+/// several threads. A file with more than one name counts once.
+typedef struct GMDiskUsage GMDiskUsage;
+GMDiskUsage *gm_du_open(void);
+void gm_du_add(GMDiskUsage *job, const char *root);
+/// Blocks until every root is measured or the job is cancelled.
+void gm_du_run(GMDiskUsage *job, int threads);
+void gm_du_cancel(GMDiskUsage *job);
+/// The bytes measured so far, or -1 when the root could not be read.
+int64_t gm_du_total(GMDiskUsage *job, int root);
+void gm_du_counts(GMDiskUsage *job, int64_t *visited, int64_t *skipped);
+void gm_du_close(GMDiskUsage *job);
