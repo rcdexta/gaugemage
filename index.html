@@ -66,7 +66,7 @@
           <a class="btn btn-line" href="https://github.com/rcdexta/gaugemage">Source on GitHub ↗</a>
         </div>
         <dl class="facts">
-          <dt>VERSION</dt><dd>0.2.2</dd>
+          <dt>VERSION</dt><dd>0.3.3</dd>
           <dt>ARCH</dt><dd>arm64 · Apple silicon</dd>
           <dt>OS</dt><dd>macOS 14+</dd>
           <dt>LICENSE</dt><dd>MIT</dd>
@@ -505,7 +505,8 @@
       <h2>What does GaugeMage send home?</h2>
       <p class="nothing">Nothing.</p>
       <ul class="points checks">
-        <li>It opens no network connections of its own. Traffic happens only when you press Measure latency, or ask Claude Code or Codex to draft a gauge.</li>
+        <li>Once a day it asks gaugemage.app whether a newer version exists. The request carries no ID and no data from your Mac. Turn it off in Settings → General.</li>
+        <li>Other traffic happens only when you press Measure latency, or ask Claude Code or Codex to draft a gauge.</li>
         <li>No account. No telemetry.</li>
         <li>MIT license, with the source on <a href="https://github.com/rcdexta/gaugemage">GitHub</a>.</li>
         <li>Your history is plain JSON Lines in <em class="path">~/Library/Application Support/GaugeMage/History</em>: one file per hour, about 24 hours kept.</li>
@@ -538,7 +539,7 @@
             <span class="dim">1</span><span><span class="accent">$</span> <span class="strong">open GaugeMage.dmg</span></span>
             <span class="dim">2</span><span class="strong">drag <span class="accent">GaugeMage</span> → /Applications</span>
             <span class="dim">3</span><span><span class="accent">$</span> <span class="strong">open -a GaugeMage</span></span>
-            <span class="accent">✓</span><span class="soft-c">Agents, CPU and Network appear in your menu bar. GaugeMage opens at login. Turn that off in Settings → General.</span>
+            <span class="accent">✓</span><span class="soft-c">Agents, CPU and Network appear in your menu bar. GaugeMage opens at login and updates itself. Turn either off in Settings → General.</span>
             <span aria-hidden="true"></span><span aria-hidden="true"><span class="cursor small-cursor"></span></span>
           </div>
         </div>
@@ -566,7 +567,7 @@
         </div>
         <dl class="facts">
           <dt>requires</dt><dd>Apple silicon · macOS 14 or later</dd>
-          <dt>version</dt><dd>0.2.2 · MIT</dd>
+          <dt>version</dt><dd>0.3.3 · MIT</dd>
           <dt>source</dt><dd><a href="https://github.com/rcdexta/gaugemage">github.com/rcdexta/gaugemage</a></dd>
         </dl>
       </div>
