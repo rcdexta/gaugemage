@@ -32,6 +32,7 @@ The test suite runs offline by default. The live provider test is opt-in through
 | Disk Space | Open the pane and verify it leaves the filesystem alone until you click **Scan**. Confirm the scanner can cancel and retains the last completed ranking. |
 | Gauges | Add an idea to one pane, switch panes, relaunch, move it, then remove it. Check that an old recipe without a pane still opens from the sidebar. |
 | Presentation | Check light and dark appearance, each accent color, tabular values, and keyboard interaction. In a debug build, `GAUGEMAGE_SNAPSHOT=<folder>` renders every pane, a scrubbed CPU pane, the glance panels, and the General and Runs settings to PNG files without showing a window. Add `GAUGEMAGE_SNAPSHOT_DARK=1` for dark appearance. |
+| Updates | Run an older test build with `GAUGEMAGE_UPDATE_FEED` set to a local `update.json` signed with a test key. Make sure that it installs the new version when it quits, that a debug build with `GAUGEMAGE_UPDATE_IDLE=0` restarts into the new version, and that it refuses a download signed with another key. |
 | Website | Test the header installer link, view selector, all four themes, full-size previews, and mobile layout. |
 
 ## Package a local preview
@@ -47,9 +48,11 @@ The script packages the current Git commit and writes the landing page, DMG, and
 
 ## Publish a release
 
-1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in Info.plist, commit, and push `main` to the `pages` remote.
+1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in Info.plist and the version on the site, commit, and push `main` to the `pages` remote.
 2. Run `./scripts/build-site`. Mount `.build/site/GaugeMage.dmg` and check the app version.
-3. Run `./scripts/publish-site`. It publishes `.build/site` to `gh-pages` and waits until gaugemage.app serves the same DMG.
+3. Run `./scripts/publish-site`. It publishes `.build/site` to `gh-pages` and waits until gaugemage.app serves the same DMG and `update.json`.
+
+`build-site` signs the DMG with the update signing key in your login keychain and writes `update.json`. Installed copies accept an update only with a valid signature from that key, checked against `GaugeMageUpdateKey` in Info.plist. Keep a backup of the key in a password manager. To show it, run `security find-generic-password -s "GaugeMage update signing key" -w`. If you lose the key, installed copies stop updating. A new project makes its key once with `scripts/sign-update --new-key`, then puts the printed public key in Info.plist.
 
 The DMG is signed ad hoc. Developer ID signing and notarization wait for an Apple developer account.
 

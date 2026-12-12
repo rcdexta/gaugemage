@@ -95,7 +95,10 @@ final class SourceRulesTests: XCTestCase {
   func testToolsRunThroughTool() {
     let found = lines(
       matching: #"\bProcess\(\)"#, skip: ["Tool.swift"],
-      allow: [("Model.swift", "let proc = Process()"), ("Wishes.swift", "let proc = Process()")])  // Long-running children.
+      allow: [
+        ("Model.swift", "let proc = Process()"), ("Wishes.swift", "let proc = Process()"),  // Long-running children.
+        ("Updater.swift", "let relaunch = Process()"),  // Outlives GaugeMage to open the new copy.
+      ])
     XCTAssertEqual(
       found, [],
       "Run command-line tools with Tool.run. It returns a failure as a value, so a failed read can show as unavailable instead of as an empty or safe result.")

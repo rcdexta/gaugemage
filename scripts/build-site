@@ -20,8 +20,16 @@ ln -s /Applications "$stage/image/Applications"
 hdiutil create -quiet -fs HFS+ -format UDZO -volname GaugeMage \
   -srcfolder "$stage/image" "$stage/GaugeMage.dmg"
 hdiutil verify -quiet "$stage/GaugeMage.dmg"
+# The in-app updater reads update.json and installs only a disk image signed with the update key.
+plist="$stage/source/GaugeMage/Info.plist"
+version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$plist")
+build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist")
+git show "$revision:site/index.html" | grep -q "<dd>$version</dd>" ||
+  { print -u2 "site/index.html does not show version $version."; exit 1 }
+./scripts/sign-update "$stage/GaugeMage.dmg" "$version" "$build" \
+  "https://gaugemage.app/GaugeMage.dmg?v=$version" > "$stage/update.json"
 git archive --format=tar "$revision" site | tar -xf - -C "$stage"
-mv "$stage/GaugeMage.dmg" "$stage/GaugeMage-source.zip" "$stage/site/"
+mv "$stage/GaugeMage.dmg" "$stage/GaugeMage-source.zip" "$stage/update.json" "$stage/site/"
 swift - "$stage/site" "$out" <<'SWIFT'
 import Darwin
 if renamex_np(CommandLine.arguments[1], CommandLine.arguments[2], UInt32(RENAME_SWAP)) != 0 {

@@ -1,0 +1,68 @@
+#!/usr/bin/env swift
+// Signs a GaugeMage disk image for the in-app updater and prints update.json.
+// The private key stays in the login keychain. GaugeMage checks the signature with GaugeMageUpdateKey
+// in Info.plist before it opens a download.
+//
+//   scripts/sign-update <dmg> <version> <build> <url>   print update.json for the disk image
+//   scripts/sign-update --public-key                    print the public key for Info.plist
+//   scripts/sign-update --new-key                       make the key once; it refuses to replace one
+import CryptoKit
+import Foundation
+
+let service = "GaugeMage update signing key"
+
+func security(_ arguments: [String]) -> (status: Int32, text: String) {
+  let process = Process(), pipe = Pipe()
+  process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+  process.arguments = arguments
+  process.standardOutput = pipe
+  process.standardError = FileHandle.nullDevice
+  try! process.run()
+  let data = pipe.fileHandleForReading.readDataToEndOfFile()
+  process.waitUntilExit()
+  return (process.terminationStatus, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+}
+
+func fail(_ message: String) -> Never {
+  FileHandle.standardError.write(Data((message + "\n").utf8))
+  exit(1)
+}
+
+func storedKey() -> Curve25519.Signing.PrivateKey {
+  let found = security(["find-generic-password", "-s", service, "-w"])
+  guard found.status == 0, let seed = Data(base64Encoded: found.text),
+    let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+  else { fail("No update signing key in the login keychain. Restore the backup, or run scripts/sign-update --new-key for a new project.") }
+  return key
+}
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+switch arguments.first {
+case "--new-key":
+  if security(["find-generic-password", "-s", service]).status == 0 {
+    fail("The keychain already has an update signing key. A new key stops every installed copy from updating.")
+  }
+  let key = Curve25519.Signing.PrivateKey()
+  let added = security([
+    "add-generic-password", "-s", service, "-a", "gaugemage", "-T", "/usr/bin/security",
+    "-w", key.rawRepresentation.base64EncodedString(),
+  ])
+  guard added.status == 0 else { fail("The keychain refused the key.") }
+  print(key.publicKey.rawRepresentation.base64EncodedString())
+case "--public-key":
+  print(storedKey().publicKey.rawRepresentation.base64EncodedString())
+default:
+  guard arguments.count == 4, let build = Int(arguments[2]) else {
+    fail("Usage: scripts/sign-update <dmg> <version> <build> <url>")
+  }
+  let key = storedKey()
+  guard let image = FileManager.default.contents(atPath: arguments[0]) else { fail("Cannot read \(arguments[0]).") }
+  let signature = try! key.signature(for: image)
+  guard key.publicKey.isValidSignature(signature, for: image) else { fail("The signature does not verify.") }
+  let feed: [String: Any] = [
+    "version": arguments[1], "build": build, "url": arguments[3], "size": image.count,
+    "signature": signature.base64EncodedString(),
+  ]
+  let json = try! JSONSerialization.data(withJSONObject: feed, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+  print(String(decoding: json, as: UTF8.self))
+}

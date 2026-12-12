@@ -14,6 +14,8 @@ In **Settings → General**, choose the appearance and the accent color for grap
 
 Open the DMG and drag GaugeMage into Applications. The preview builds are ad hoc–signed and macOS may block the first launch because these builds lack Apple notarization. [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445)
 
+GaugeMage updates itself. Once a day it reads `update.json` from gaugemage.app. If a download does not carry a valid signature from the key in `Info.plist`, GaugeMage does not install it. When GaugeMage quits, or when the Mac is idle and no GaugeMage window is open, the update installs. To stop the checks, turn off **Check for Updates Automatically** in **Settings → General**.
+
 The public repository’s `main` branch contains the Swift source. Its `gh-pages` branch serves the landing page and downloads. The source ZIP includes the Swift package, tests, and local app build script. [Source repository](https://github.com/rcdexta/gaugemage) · [Download the Mac preview](https://raw.githubusercontent.com/rcdexta/gaugemage/refs/heads/gh-pages/GaugeMage.dmg)
 
 ## Build and run

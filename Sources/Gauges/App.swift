@@ -22,6 +22,7 @@ struct Preferences: View {
   @State private var installed = Set<String>()
   @State private var problem: String?
   @State private var openAtLogin = LoginItem.enabled
+  @ObservedObject private var updater = Updater.shared
 
   var body: some View {
     Form {
@@ -42,6 +43,21 @@ struct Preferences: View {
           VStack(alignment: .leading, spacing: 4) {
             Note("The accent color draws graphs. Purple always means an agent waits for you. Orange and red always mean pressure.")
             if !LoginItem.installed { Note("Open at Login works once GaugeMage is in your Applications folder.") }
+          }
+        }
+        Section {
+          Toggle("Check for Updates Automatically", isOn: $updater.automatic)
+          LabeledContent("GaugeMage \(Updater.version)") {
+            if let ready = updater.ready {
+              Button("Install \(ready) and Restart") { updater.install(relaunch: true) }
+            } else {
+              Button("Check Now") { Task { await updater.check() } }.disabled(updater.checking)
+            }
+          }
+        } footer: {
+          VStack(alignment: .leading, spacing: 4) {
+            if !updater.status.isEmpty { Note(updater.status) }
+            Note("Once a day GaugeMage asks gaugemage.app whether a newer version exists. The request carries no ID and no data from your Mac. GaugeMage installs a download only if it carries the GaugeMage signature.")
           }
         }
       case .menuBar:
@@ -241,6 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateItems() }
       .store(in: &tokens)
     updateItems()
+    Updater.shared.start()
     // A new install opens at login and shows its window once, so the user sees where it lives.
     // A copy that runs from the disk image registers later, once it is in Applications.
     let d = UserDefaults.standard
@@ -254,7 +271,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
   }
 
-  func applicationWillTerminate(_ notification: Notification) { model.stop() }
+  func applicationWillTerminate(_ notification: Notification) {
+    model.stop()
+    Updater.shared.install(relaunch: false)
+  }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     openWindow(nil)

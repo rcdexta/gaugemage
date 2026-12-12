@@ -141,6 +141,7 @@ private struct HeightKey: PreferenceKey {
 struct GlanceView: View {
   static let width: CGFloat = 340
   @ObservedObject var model: Model
+  @ObservedObject private var updater = Updater.shared
   let key: String
   let open: (String) -> Void, settings: (String?) -> Void, resized: (CGFloat) -> Void
   @Environment(\.colorScheme) private var scheme
@@ -180,6 +181,9 @@ struct GlanceView: View {
       }
       Separator()
       VStack(spacing: 0) {
+        if let ready = updater.ready {
+          MenuRow(title: "Install GaugeMage \(ready) and Restart") { updater.install(relaunch: true) }
+        }
         MenuRow(title: "Open GaugeMage") { open(pane) }
         MenuRow(title: "Settings…") { settings(nil) }
         MenuRow(title: "Quit GaugeMage") { NSApp.terminate(nil) }
