@@ -67,6 +67,13 @@ em { font-style: normal; color: var(--hi); }
 .btn-line:hover { border-color: var(--dim); color: #FFFFFF; filter: none; }
 .btn-term { min-height: 44px; padding: 0 12px; background: transparent; border: 1px solid var(--frame); color: var(--fg); font: inherit; font-size: 13px; border-radius: 3px; cursor: pointer; }
 .btn-term:hover { border-color: var(--dim); color: #FFFFFF; }
+/* The install command. Its words wrap only between parts. page.js shows the copy button in the top border. */
+.cmd { position: relative; border: 1px solid var(--accent); border-radius: 6px; padding: 16px 16px 14px; background: var(--bg); font-size: 13px; line-height: 1.6; }
+.cmd code { font: inherit; color: var(--hi); }
+.cmd code > span, .cmd-words > span { white-space: nowrap; }
+.copy { position: absolute; top: -10px; right: 14px; padding: 0 8px; border: 0; background: var(--bg); color: var(--accent); font: inherit; font-size: 12px; line-height: 18px; white-space: nowrap; cursor: pointer; }
+.copy::before { content: ""; position: absolute; inset: -13px -6px; }
+.copy:hover { color: var(--accent-hi); }
 
 /* Page structure */
 .wrap { box-sizing: content-box; max-width: 1240px; margin: 0 auto; padding-inline: clamp(20px, 4vw, 48px); }

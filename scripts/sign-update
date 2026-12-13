@@ -62,6 +62,8 @@ default:
   let feed: [String: Any] = [
     "version": arguments[1], "build": build, "url": arguments[3], "size": image.count,
     "signature": signature.base64EncodedString(),
+    // The install script checks the download with this, because the shell has no Ed25519 tool.
+    "sha256": SHA256.hash(data: image).map { String(format: "%02x", $0) }.joined(),
   ]
   let json = try! JSONSerialization.data(withJSONObject: feed, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
   print(String(decoding: json, as: UTF8.self))

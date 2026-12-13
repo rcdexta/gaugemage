@@ -18,6 +18,16 @@
   const linePath = (pts) => pts.map((p, x) => (x ? "L" : "M") + x + " " + p).join(" ");
   const areaPath = (pts) => "M0 100 " + pts.map((p, x) => "L" + x + " " + p).join(" ") + " L" + (pts.length - 1) + " 100 Z";
 
+  // Copy buttons for the install command. Without this script they stay hidden.
+  for (const b of $$("[data-copy]")) {
+    b.hidden = false;
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "┤ copied ├"; }
+      catch { b.textContent = "┤ select it to copy ├"; }
+      setTimeout(() => { b.textContent = "┤ copy ├"; }, 1600);
+    });
+  }
+
   function set(key, text) {
     for (const el of $$(`[data-v="${key}"]`)) if (el.textContent !== text) el.textContent = text;
   }

@@ -44,7 +44,7 @@
         <span class="strip-cpu"><span class="mb-bars" data-bars></span><span data-v="cpuNow">46%</span></span>
         <span class="strip-net"><svg class="ic"><use href="#i-link"/></svg><span class="updown"><span>↓ <span data-v="netDown">60.0 KB/s</span></span><span>↑ <span data-v="netUp">21.6 KB/s</span></span></span></span>
       </div>
-      <a class="btn btn-sm" href="GaugeMage.dmg" download>Download ↓</a>
+      <a class="btn btn-sm" href="#install">Install ↓</a>
     </div>
   </div>
 </header>
@@ -61,8 +61,12 @@
     <div class="hero-row">
       <div class="hero-copy">
         <p>Click a reading in your menu bar to see which apps and agents are using CPU, memory and network, and what your disk is reading and writing. Open the window to scrub back through the last 15 minutes.</p>
+        <div class="cmd">
+          <code><span class="accent">$</span> <span>curl -fsSL</span> <span>https://gaugemage.app/install</span> <span>| sh</span></code>
+          <button type="button" class="copy" data-copy="curl -fsSL https://gaugemage.app/install | sh" aria-label="Copy the install command" hidden>┤ copy ├</button>
+        </div>
         <div class="btns">
-          <a class="btn" href="GaugeMage.dmg" download>Download for Mac ↓</a>
+          <a class="btn btn-line" href="GaugeMage.dmg" download>Download .dmg ↓</a>
           <a class="btn btn-line" href="https://github.com/rcdexta/gaugemage">Source on GitHub ↗</a>
         </div>
         <dl class="facts">
@@ -534,13 +538,22 @@
     <div class="install">
       <div class="install-main">
         <div class="code steps">
-          <div class="tag">┤ ~/Downloads — zsh ├</div>
+          <div class="tag">┤ Terminal ├</div>
+          <button type="button" class="copy" data-copy="curl -fsSL https://gaugemage.app/install | sh" aria-label="Copy the install command" hidden>┤ copy ├</button>
           <div class="step-grid">
-            <span class="dim">1</span><span><span class="accent">$</span> <span class="strong">open GaugeMage.dmg</span></span>
-            <span class="dim">2</span><span class="strong">drag <span class="accent">GaugeMage</span> → /Applications</span>
-            <span class="dim">3</span><span><span class="accent">$</span> <span class="strong">open -a GaugeMage</span></span>
+            <span class="accent">$</span><span class="strong cmd-words"><span>curl -fsSL</span> <span>https://gaugemage.app/install</span> <span>| sh</span></span>
+            <span class="dim">#</span><span class="cm">checks the download, copies GaugeMage to /Applications, and opens it</span>
             <span class="accent">✓</span><span class="soft-c">Agents, CPU and Network appear in your menu bar. GaugeMage opens at login and updates itself. Turn either off in Settings → General.</span>
             <span aria-hidden="true"></span><span aria-hidden="true"><span class="cursor small-cursor"></span></span>
+          </div>
+        </div>
+        <div class="code">
+          <div class="tag">┤ or use the disk image ├</div>
+          <div class="lines">
+            <div><span class="accent">$</span> <span class="strong">open GaugeMage.dmg</span></div>
+            <div class="cm"># drag GaugeMage → /Applications</div>
+            <div><span class="accent">$</span> <span class="strong">open -a GaugeMage</span></div>
+            <div class="cm"># macOS blocks the first launch: see the note</div>
           </div>
         </div>
         <div class="code">
@@ -556,13 +569,14 @@
       </div>
       <div class="install-side">
         <div class="btns">
-          <a class="btn btn-lg" href="GaugeMage.dmg" download>Download .dmg ↓</a>
+          <a class="btn btn-line btn-lg" href="GaugeMage.dmg" download>Download .dmg ↓</a>
           <a class="btn btn-line btn-lg" href="GaugeMage-source.zip" download>Source .zip ↓</a>
         </div>
         <div class="warn">
           <div class="warn-h">! warn · unnotarized preview</div>
-          <p>This is an ad hoc signed preview. It has not been notarized by Apple, so macOS may block the first launch.</p>
-          <p>If it does: open <em>System Settings → Privacy &amp; Security</em> and choose <em>Open Anyway</em>.</p>
+          <p>Apple has not notarized this preview. When you download the .dmg in a browser, macOS blocks the first launch. Open <em>System Settings → Privacy &amp; Security</em> and choose <em>Open Anyway</em>.</p>
+          <p>The Terminal install skips that prompt, because curl does not mark the download for a Gatekeeper check. The script checks the download against its SHA-256 first.</p>
+          <a href="https://github.com/rcdexta/gaugemage/blob/main/site/install">Read the install script →</a>
           <a href="https://support.apple.com/en-us/102445">About Mac app security →</a>
         </div>
         <dl class="facts">
