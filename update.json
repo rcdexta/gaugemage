@@ -1,7 +1,8 @@
 {
   "build" : 12,
-  "signature" : "O9EBmkvb4ksL9/7CTI/ZAJpQkP3046trzsNKU06WngdxGQYZRc/DLlF99p+5/m7bWTZc3f1hUOKf0wvB2behCA==",
-  "size" : 2306826,
+  "sha256" : "4ca081c5effe0863c96467a91238e263e346d443c151442eabacc7fabccf8c5b",
+  "signature" : "kaDF/1hFAvy/bTHZ30vkMGmRL1+F+e47Ca5Y8oR0fWpyoGEolZik1KT5q4PAqSHrf4zYqM1UJHFolk2MTU93DQ==",
+  "size" : 2306818,
   "url" : "https://gaugemage.app/GaugeMage.dmg?v=0.3.3",
   "version" : "0.3.3"
 }
