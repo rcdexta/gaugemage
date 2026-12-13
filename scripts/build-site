@@ -24,7 +24,7 @@ hdiutil verify -quiet "$stage/GaugeMage.dmg"
 plist="$stage/source/GaugeMage/Info.plist"
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$plist")
 build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist")
-git show "$revision:site/index.html" | grep -q "<dd>$version</dd>" ||
+git show "${revision}:site/index.html" | grep -q "<dd>$version</dd>" ||
   { print -u2 "site/index.html does not show version $version."; exit 1 }
 ./scripts/sign-update "$stage/GaugeMage.dmg" "$version" "$build" \
   "https://gaugemage.app/GaugeMage.dmg?v=$version" > "$stage/update.json"
