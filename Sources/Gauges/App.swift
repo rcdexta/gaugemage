@@ -412,7 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     b.image = combined.image
     spans = zip(keys, combined.spans).map { ($0, $1) }
     let words = parts.map(\.words).joined(separator: ", ")
-    b.toolTip = "GaugeMage · " + words + (model.stale ? " · awaiting fresh readings" : "")
+    // No tooltip: macOS shows a changed tooltip again at the pointer, so a live one follows it across the screen.
     b.setAccessibilityLabel("GaugeMage. " + words)
   }
 
