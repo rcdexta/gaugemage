@@ -1,8 +1,8 @@
 {
-  "build" : 12,
-  "sha256" : "4ca081c5effe0863c96467a91238e263e346d443c151442eabacc7fabccf8c5b",
-  "signature" : "kaDF/1hFAvy/bTHZ30vkMGmRL1+F+e47Ca5Y8oR0fWpyoGEolZik1KT5q4PAqSHrf4zYqM1UJHFolk2MTU93DQ==",
-  "size" : 2306818,
-  "url" : "https://gaugemage.app/GaugeMage.dmg?v=0.3.3",
-  "version" : "0.3.3"
+  "build" : 13,
+  "sha256" : "88e16f3c09ed07175e5c386231f22aa790e07e865de8ba5a9a1c55d0c0db6ca7",
+  "signature" : "DmDzmZJJ5LKl0eUHnRpZNVmdgzCgjA++vTkxJD9WuwRTTxVFKxyOXROyjuyF6u/C6KoNFvx+zAvWPikVCgHuAQ==",
+  "size" : 2306583,
+  "url" : "https://gaugemage.app/GaugeMage.dmg?v=0.3.4",
+  "version" : "0.3.4"
 }
