@@ -1,0 +1,49 @@
+/* The scene of the film: a caption band, and a Mac screen that shows the drawn app. The colors are those of the site. */
+:root { --accent: #F2993F; }
+html, body { overflow: hidden; background: #14241C; }
+.win-host { width: 1180px; }
+.clock { position: absolute; padding-left: 6px; }
+#film-scene { position: fixed; inset: 0; z-index: 99; overflow: hidden; background: #14241C; font-family: var(--ui); font-variant-numeric: tabular-nums; color: #EEF4EF; }
+#film-scene * { animation: none !important; transition: none !important; }
+#cap { position: absolute; left: 60px; top: 42px; font-size: 104px; line-height: 112px; font-weight: 700; letter-spacing: -0.045em; white-space: nowrap; }
+#cap em { font-style: normal; color: var(--accent); }
+#cap small { font-size: 46px; font-weight: 500; letter-spacing: -0.02em; color: #A9BFB2; }
+#mark { position: absolute; right: 64px; top: 76px; display: flex; align-items: center; gap: 14px; font-size: 36px; font-weight: 700; letter-spacing: -0.02em; }
+#mark img { width: 56px; height: 56px; }
+#screen { position: absolute; left: 56px; top: 190px; width: 1808px; height: 1000px; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 2px #3A5246; }
+#world { position: absolute; left: 0; top: 0; width: 1808px; height: 1400px; transform-origin: 0 0; background: linear-gradient(168deg, #24506B 0%, #4B5A78 22%, #A7566A 42%, #E8824A 60%, #F6B96A 82%, #FBE3AE 100%); }
+#bar { position: absolute; left: 0; right: 0; top: 0; height: 46px; background: rgba(14,16,16,0.82); display: flex; justify-content: flex-end; align-items: center; padding-right: 18px; color: #ECECEE; font: 600 20px var(--ui, "STK Bureau Sans"); gap: 16px; }
+#bar .strip { zoom: 1.55; background: none; border: 0; padding: 0; display: flex; }
+.actor { position: absolute; }
+.actor .win-host { width: 1180px; }
+.actor > [data-fit] { padding: 0; display: block; }
+.actor .glass { background: #2A2A2D; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#pointer { position: absolute; width: 60px; height: 60px; left: 0; top: 0; }
+.ring { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 6px; }
+#a-net .ring { outline-width: 2px; outline-offset: 3px; border-radius: 3px; }
+
+/* The Wish tab, with the steps of WishView.swift */
+.wish-field { display: flex; align-items: center; gap: 9px; margin: 4px 2px 0; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(10,132,255,0.8); background: rgba(0,0,0,0.35); font-size: 14px; }
+.wish-field .ic { width: 17px; height: 17px; color: var(--blue); stroke-width: 1.7; }
+.w-card { position: relative; height: 112px; margin: 0 2px; border-radius: 8px; background: #1C1C1E; overflow: hidden; }
+.w-card canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.w-card span { position: absolute; left: 12px; }
+.w-note { bottom: 9px; right: 12px; text-align: center; font-size: 12px; color: var(--m-2); }
+.w-name { top: 10px; font-size: 12px; font-weight: 600; color: var(--m-2); }
+.w-title { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 14px; font-weight: 700; }
+.w-title .ic { width: 16px; height: 16px; color: var(--blue); }
+.w-code { height: 196px; margin: 0 2px; padding: 9px 11px; border-radius: 6px; background: #1C1C1E; overflow: hidden; white-space: pre; font: 500 10.5px/1.5 var(--mono); font-variant-ligatures: none; color: #E4E4E8; }
+.w-facts { padding: 0 4px; font-size: 12px; line-height: 1.7; color: var(--m-2); }
+.w-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; font-size: 12.5px; color: var(--m-2); }
+.w-foot b { padding: 5px 16px; border-radius: 6px; background: #6A6A6E; color: #FFFFFF; font-weight: 600; }
+.w-foot b.go { background: #0B63CE; }
+.w-box { display: inline-block; width: 13px; height: 13px; margin-right: 7px; border-radius: 3px; background: #6A6A6E; color: #FFFFFF; font-size: 11px; line-height: 13px; text-align: center; vertical-align: -1px; }
+.w-box.on { background: var(--blue); }
+
+#end { position: absolute; inset: 0; }
+#end canvas { position: absolute; left: 0; bottom: 0; width: 1920px; height: 560px; }
+#end div { position: absolute; left: 84px; white-space: nowrap; }
+.e-name { top: 90px; font-size: 330px; line-height: 300px; font-weight: 700; letter-spacing: -0.055em; color: #FFFFFF; }
+.e-line { top: 430px; font-size: 74px; line-height: 90px; font-weight: 500; letter-spacing: -0.03em; color: #D5E2D9; }
+#end .e-free { left: auto; right: 84px; top: 610px; font-size: 62px; line-height: 78px; font-weight: 500; letter-spacing: -0.02em; text-align: right; color: #F6B06A; }
+.e-free b { display: block; color: #FFFFFF; }

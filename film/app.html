@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The windows of the GaugeMage film</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="film.css">
+<script src="draw.js" defer></script>
+<script src="app.js" defer></script>
+<script src="film.js" defer></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M3.5 16.5a8.5 8.5 0 1 1 17 0"/><path d="M12 16.5l4.2-5.2"/><circle cx="12" cy="16.5" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-runs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 17v3M11 17v3M15 17v3M19 17v3M7 10v4M11 10v4M15 10v4"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l3-8h8l3 8M7 16.5h.01"/></symbol>
+  <symbol id="i-float" viewBox="0 0 24 20"><rect x="2" y="2" width="20" height="14" rx="2.5"/><rect x="12" y="9" width="8" height="5" rx="1"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M10 10L20.5 20.5"/><path d="M8.2 8.2l1.8 1.8" stroke-width="3"/><path d="M5 2.5v3M3.5 4h3M14 3v3M12.5 4.5h3M4 12v3M2.5 13.5h3"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2.5L5 13.5h6L10 21.5l8.5-11h-6z"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M4 5c7-2.500 16 0 15 9-4.500 6-15 4-15-9z"/><path d="M9 9.500c4 1.500 8 5 11.500 10.500"/></symbol>
+</svg>
+<div class="mac strip" aria-hidden="true">
+        <span class="strip-new" id="strip-new" hidden><svg class="ic"><use href="#i-wand"/></svg><span></span></span>
+        <span class="strip-cpu"><span class="mb-bars" data-bars></span><span data-v="cpuNow">46%</span></span>
+        <span class="strip-net"><span class="updown"><span>↓ <span data-v="netDown">60.0 KB/s</span></span><span>↑ <span data-v="netUp">21.6 KB/s</span></span></span></span>
+      </div>
+<div class="win-host" data-fit="power">
+          <div class="mac win" data-fluid="1040" data-small="400">
+            <div class="side-bar">
+              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="side-wish"><svg class="ic"><use href="#i-wand"/></svg><span>Make a Wish…</span><span class="side-v">⌘N</span></span>
+              <span class="side-h">Signals</span>
+              <div class="side-i on"><svg class="ic"><use href="#i-bolt"/></svg><span>Power</span><span class="side-v" data-v="macW">31 W</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-runs"/></svg><span>Agents</span><span class="side-v">4 active</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-cpu"/></svg><span>CPU</span><span class="side-v" data-v="cpuNow">46%</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-memory"/></svg><span>Memory</span><span class="side-v">58.2 GB</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-network"/></svg><span>Network</span><span class="side-v">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-disk"/></svg><span>Disk Space</span><span class="side-v">61.6 GB free</span></div>
+              <span class="side-h gap">Spellbook</span>
+              <div class="side-i"><svg class="ic"><use href="#i-bolt"/></svg><span>Energy per token</span><span class="side-v">8.9 mJ</span></div>
+              <span class="side-foot"><span></span><span>Recording every 2 s</span></span>
+            </div>
+            <div class="win-main">
+              <div class="tbar">
+                <span class="tbar-t"><span>GaugeMage</span><span data-v="flowSub">render uses the most power</span></span>
+                <span class="tbar-tools" aria-hidden="true">
+                  <span class="chev">‹</span><span class="chip">Live</span><span class="chev">›</span>
+                  <svg class="ic float-ic"><use href="#i-float"/></svg><svg class="ic float-ic"><use href="#i-wand"/></svg>
+                  <span class="filter short">Filter</span>
+                </span>
+              </div>
+              <canvas id="flow" role="img" aria-label="Demo: watts flow from the job render, from Claude Code and Codex sessions and from apps to the performance cores, the efficiency cores and the GPU."></canvas>
+              <div class="flow-key" aria-hidden="true">Ribbon width shows watts · <i></i> 1 billion instructions</div>
+              <div class="win-foot move">
+                <span class="stat"><span class="stat-k">Whole Mac</span><b data-v="macW">31 W</b></span>
+                <span class="stat"><span class="stat-k">CPU and GPU</span><b data-v="chipW">23 W</b></span>
+                <span class="stat"><span class="stat-k">Rest of the Mac</span><b>8.2 W</b></span>
+                <span class="grow"></span>
+                <svg class="ic leaf-ic" id="move-leaf" aria-hidden="true"><use href="#i-leaf"/></svg>
+                <span class="move-t" role="status"><b data-v="moveT">render uses 10 W</b><span data-v="moveD">on the performance cores</span></span>
+                <button type="button" class="mbtn" id="move">Move to Efficiency</button>
+              </div>
+            </div>
+          </div>
+        </div>
+<div class="win-host" data-fit="hist">
+          <div class="mac win" data-fluid="1040">
+            <div class="side-bar">
+              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="side-wish"><svg class="ic"><use href="#i-wand"/></svg><span>Make a Wish…</span><span class="side-v">⌘N</span></span>
+              <span class="side-h">Signals</span>
+              <div class="side-i"><svg class="ic"><use href="#i-bolt"/></svg><span>Power</span><span class="side-v" data-v="macW">31 W</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-runs"/></svg><span>Agents</span><span class="side-v">4 active</span></div>
+              <div class="side-i on"><svg class="ic"><use href="#i-cpu"/></svg><span>CPU</span><span class="side-v soft" data-v="selTotal">66%</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-memory"/></svg><span>Memory</span><span class="side-v">58.2 GB</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-network"/></svg><span>Network</span><span class="side-v">↓ 17.1 KB/s</span></div>
+              <div class="side-i"><svg class="ic"><use href="#i-disk"/></svg><span>Disk Space</span><span class="side-v">61.6 GB free</span></div>
+              <span class="side-h gap">Spellbook</span>
+              <div class="side-i"><svg class="ic"><use href="#i-bolt"/></svg><span>Energy per token</span><span class="side-v">8.9 mJ</span></div>
+              <span class="side-foot"><span></span><span>Recording every 2 s</span></span>
+            </div>
+            <div class="win-main">
+              <div class="tbar">
+                <span class="tbar-t"><span>GaugeMage</span><span data-v="histSub">rustc leads measured CPU</span></span>
+                <button type="button" class="chev" data-step="-1" aria-label="Back one sample">‹</button>
+                <span class="chip" data-v="histChip">12:18:35</span>
+                <button type="button" class="chev" data-step="1" aria-label="Forward one sample">›</button>
+                <span class="tbar-tools" aria-hidden="true"><svg class="ic float-ic"><use href="#i-float"/></svg><svg class="ic float-ic"><use href="#i-wand"/></svg><span class="filter short">Filter</span></span>
+              </div>
+              <div class="track track-head"><div class="track-k"><b data-v="selStamp">12:18:35</b></div><div class="track-axis"><span>−15 min</span><span class="clock" style="left:9.4%">12:10</span><span class="clock" style="left:42.8%">12:15</span><span class="clock" style="left:76.1%">12:20</span><span>now</span><span class="caret" aria-hidden="true" data-cursor></span></div></div>
+              <div class="track">
+                <div class="track-k"><span class="track-t"><span>CPU cores</span><span class="light">16 cores</span></span><span>4 efficiency · 12 performance</span><span class="keys"><span class="key"><i class="k-idle"></i>Idle</span><span class="key"><i class="k-light"></i>Light</span><span class="key"><i class="k-mod"></i>Moderate</span><span class="key"><i class="k-busy"></i>Busy</span></span></div>
+                <div class="track-g heat-g"><div class="heat" id="hist-heat" aria-hidden="true"></div><div class="cursor-line" aria-hidden="true" data-cursor></div></div>
+              </div>
+              <div class="track" data-track="eff"><div class="track-k"><span class="track-t"><span>Efficiency</span><span data-v="tEffV">57%</span></span><span data-v="tEffS">4 cores · 1.90 GHz</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="p1"><div class="track-k"><span class="track-t"><span>Performance 1</span><span data-v="tP1V">80%</span></span><span data-v="tP1S">6 cores · 3.86 GHz</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="p2"><div class="track-k"><span class="track-t"><span>Performance 2</span><span data-v="tP2V">58%</span></span><span data-v="tP2S">6 cores · 3.14 GHz</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="stroke"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="tot"><div class="track-k"><span class="track-t"><span>Total CPU</span><span data-v="tTotV">66.0%</span></span><span data-v="tTotS">User 52.8% · System 13.2%</span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill light"/><path class="stroke"/><path class="stroke sys"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="gpu"><div class="track-k"><span class="track-t"><span>GPU</span><span data-v="tGpuV">37.9%</span></span><span></span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill gray"/><path class="stroke gray"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="track" data-track="rec"><div class="track-k"><span class="track-t"><span>Recorder delay</span><span data-v="tRecV">4 ms</span></span><span></span></div><div class="track-g"><svg viewBox="0 0 449 100" preserveAspectRatio="none" aria-hidden="true"><path class="stroke gray"/></svg><div class="cursor-line" aria-hidden="true" data-cursor></div></div></div>
+              <div class="procs">
+                <div class="gap-note" hidden><b>No reading at <span data-v="selStamp">12:18:35</span></b><span>GaugeMage missed this sample. Nothing gets filled in.</span></div>
+                <div class="proc prochead"><span>Process</span><span class="r">% CPU ⌄</span><span class="r">Memory</span><span class="r">PID</span><span>Agent</span></div>
+                <div id="proc-rows">
+                  <div class="proc"><span class="ell">rustc</span><span class="r">31.4</span><span class="r soft">1.3 GB</span><span class="r dim">48236</span><span class="ell soft">Claude Code · api</span></div>
+                  <div class="proc alt"><span class="ell">cargo</span><span class="r">6.2</span><span class="r soft">340 MB</span><span class="r dim">48211</span><span class="ell soft">Claude Code · api</span></div>
+                  <div class="proc"><span class="ell">com.apple.WebKit.WebContent</span><span class="r">0.9</span><span class="r soft">533 MB</span><span class="r dim">99626</span><span class="ell dim"></span></div>
+                  <div class="proc alt"><span class="ell">iTerm2</span><span class="r">0.9</span><span class="r soft">682 MB</span><span class="r dim">15241</span><span class="ell dim"></span></div>
+                  <div class="proc"><span class="ell">node</span><span class="r">0.8</span><span class="r soft">182 MB</span><span class="r dim">47730</span><span class="ell soft">Claude Code · api</span></div>
+                  <div class="proc alt"><span class="ell">claude 2.1.335</span><span class="r">0.3</span><span class="r soft">639 MB</span><span class="r dim">38483</span><span class="ell soft">Claude Code · billing</span></div>
+                </div>
+              </div>
+              <div class="win-foot sum">
+                <span class="stat"><span class="stat-k">Listed</span><b data-v="listed">40.5% of 66.0%</b></span>
+                <span class="stat"><span class="stat-k">Unlisted</span><b data-v="unlisted">25.5%</b></span>
+                <span class="stat"><span class="mom" data-mom="0" aria-hidden="true"></span><span class="stat-k">Efficiency</span></span>
+                <span class="stat"><span class="mom" data-mom="1" aria-hidden="true"></span><span class="stat-k">Performance 1</span></span>
+                <span class="stat"><span class="mom" data-mom="2" aria-hidden="true"></span><span class="stat-k">Performance 2</span></span>
+                <span class="grow"></span>
+                <span class="mbtn">What Happened Just Now?</span>
+              </div>
+            </div>
+          </div>
+        </div>
+<div class="panel-host net-host" data-fit="net">
+          <div class="mac glass panel" data-fixed="400">
+            <div class="tabs">
+              <div class="tab"><span class="tab-k">Power</span><span class="tab-v"><span data-v="macW">31 W</span></span></div>
+              <div class="tab"><span class="tab-k">Agents</span><span class="tab-v">4</span></div>
+              <div class="tab"><span class="tab-k">CPU</span><span class="tab-v"><span data-v="cpuNow">46%</span></span></div>
+              <div class="tab"><span class="tab-k">Memory</span><span class="tab-v">58.2 GB</span></div>
+              <div class="tab on"><span class="tab-k">Network</span><span class="tab-v">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+              <div class="tab"><span class="tab-k">Disk</span><span class="tab-v">61.6 GB</span></div>
+              <div class="tab"><span class="tab-k">Wish</span><span class="tab-v"><svg class="ic wand"><use href="#i-wand"/></svg></span></div>
+            </div>
+            <div class="phead">
+              <div class="phead-row"><span class="phead-t">Network</span><span class="phead-big">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+              <div class="phead-sub"><span>↑ <span data-v="netUp">21.6 KB/s</span> · all links · default route Ethernet (en13)</span><span class="live"><span class="live-dot"></span>Live</span></div>
+            </div>
+            <div class="seg" aria-hidden="true"><span class="on">Throughput</span><span>Links</span><span>Processes</span></div>
+            <div>
+              <div class="well net-chart" aria-hidden="true">
+                <svg viewBox="0 0 59 100" preserveAspectRatio="none"><path class="dn" id="net-dn"/><path class="up" id="net-up"/><path class="mid" d="M0 50 L59 50"/></svg>
+                <span class="nc-top">↓ 12.7 MB/s</span><span class="nc-bot">↑ 1.2 MB/s</span>
+              </div>
+              <div class="axis"><span>−14 min</span><span class="keys"><span class="key"><i class="k-busy"></i>Download</span><span class="key"><i class="k-gray"></i>Upload</span></span><span>now</span></div>
+            </div>
+            <div class="cols4">
+              <span class="stat"><span class="stat-k">Received</span><b>51.9 GB</b></span>
+              <span class="stat"><span class="stat-k">Sent</span><b>19.4 GB</b></span>
+              <span class="stat"><span class="stat-k">Peak ↓</span><b>12.7 MB/s</b></span>
+              <span class="stat"><span class="stat-k">Peak ↑</span><b>1.2 MB/s</b></span>
+            </div>
+            <div class="grid3">
+              <span class="gh">Links</span><span class="gh r">Down</span><span class="gh r">Up</span>
+              <span>Wi-Fi (en0)</span><span class="r soft">2.0 KB/s</span><span class="r soft">200 B/s</span>
+              <span>Ethernet (en13)</span><span class="r soft" data-v="ethDown">55.4 KB/s</span><span class="r soft" data-v="ethUp">20.4 KB/s</span>
+            </div>
+            <div class="grid3">
+              <span class="gh">Processes at 12:23:30</span><span class="gh r">Down</span><span class="gh r">Up</span>
+              <span class="ell">Safari</span><span class="r soft">31.6 KB/s</span><span class="r soft">8.2 KB/s</span>
+              <span class="ell">node <small>api</small></span><span class="r soft">12.4 KB/s</span><span class="r soft">3.1 KB/s</span>
+              <span class="ell">claude 2.1.335 <small>billing</small></span><span class="r soft">895 B/s</span><span class="r soft">6.1 KB/s</span>
+              <span class="dim">Everything else</span><span class="r dim">37.3 KB/s</span><span class="r dim">2.7 KB/s</span>
+              <b>Total</b><b class="r">82.2 KB/s</b><b class="r">20.1 KB/s</b>
+            </div>
+            <div class="ports">
+              <div class="gh2"><span>Open to other machines</span><span>Ports</span></div>
+              <div><span>rapportd</span><span class="soft">63118, 50243, 50244</span></div>
+              <div><span>ControlCenter</span><span class="soft">7000, 5000</span></div>
+              <div><span>node <small>api</small></span><span class="soft">5173</span></div>
+              <div class="ports-foot">Firewall off · at 12:23:30 · 53 more listen only on this Mac</div>
+            </div>
+            <div class="pmenu"><span>Open GaugeMage</span><span>Settings…</span><span>Quit GaugeMage</span></div>
+          </div>
+        </div>
+<div class="panel-host net-host" data-fit="disk">
+          <div class="mac glass panel" data-fixed="400">
+            <div class="tabs">
+              <div class="tab"><span class="tab-k">Power</span><span class="tab-v"><span data-v="macW">31 W</span></span></div>
+              <div class="tab"><span class="tab-k">Agents</span><span class="tab-v">4</span></div>
+              <div class="tab"><span class="tab-k">CPU</span><span class="tab-v"><span data-v="cpuNow">46%</span></span></div>
+              <div class="tab"><span class="tab-k">Memory</span><span class="tab-v">58.2 GB</span></div>
+              <div class="tab"><span class="tab-k">Network</span><span class="tab-v">↓ <span data-v="netDown">60.0 KB/s</span></span></div>
+              <div class="tab on"><span class="tab-k">Disk</span><span class="tab-v">61.6 GB</span></div>
+              <div class="tab"><span class="tab-k">Wish</span><span class="tab-v"><svg class="ic wand"><use href="#i-wand"/></svg></span></div>
+            </div>
+            <div class="phead">
+              <div class="phead-row"><span class="phead-t">Disk Space</span><span class="phead-big">61.6 GB free</span></div>
+              <div class="phead-sub"><span>of 995 GB on Macintosh HD</span><span class="live"><span class="live-dot"></span>Live</span></div>
+            </div>
+            <div class="seg" aria-hidden="true"><span>Activity</span><span>Reads &amp; Writes</span><span class="on">Folders</span></div>
+            <div class="dk-bar" aria-hidden="true"><i style="flex:64.2;background:#0A84FF"></i><i style="flex:41.0;background:#0A6FD6"></i><i style="flex:23.5;background:#0B5AAD"></i><i style="flex:18.9;background:#0C4785"></i><i style="flex:12.6;background:#0E3861"></i><i style="flex:773.2;background:#98989D"></i><i style="flex:61.6"></i></div>
+            <div class="dk-list">
+              <span><i style="background:#0A84FF"></i>Library</span><span class="soft">64.2 GB</span>
+              <span><i style="background:#0A6FD6"></i>Movies</span><span class="soft">41.0 GB</span>
+              <span><i style="background:#0B5AAD"></i>.codex</span><span class="soft">23.5 GB</span>
+              <span><i style="background:#0C4785"></i>.claude</span><span class="soft">18.9 GB</span>
+              <span><i style="background:#0E3861"></i>Downloads</span><span class="soft">12.6 GB</span>
+              <span><i style="background:#98989D"></i>Everything else</span><span class="soft">773 GB</span>
+              <span><i class="free"></i>Free</span><span class="soft">61.6 GB</span>
+            </div>
+            <div class="cols4">
+              <span class="stat"><span class="stat-k">Reads</span><b data-v="diskR">11.1 MB/s</b></span>
+              <span class="stat"><span class="stat-k">Writes</span><b data-v="diskW">1.3 MB/s</b></span>
+            </div>
+            <div class="pmenu"><span>Show Disk Space in Menu Bar</span><span>Open GaugeMage</span><span>Settings…</span><span>Quit GaugeMage</span></div>
+          </div>
+        </div>
+</body>
+</html>

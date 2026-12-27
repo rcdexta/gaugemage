@@ -27,13 +27,13 @@ The test suite runs offline by default. The live provider test is opt-in through
 | Area | Smoke check |
 | :--- | :--- |
 | CPU and GPU | Compare the core lanes with the recorded sample. Verify the GPU track, the shared scrub cursor, and **Float CPU & GPU**. The chip meter continues to show live readings while the main window is scrubbed. |
-| Runs | Start a Claude Code or Codex session and check that it appears with its folder, CPU, and processes. Install hooks for one configuration, trigger an approval prompt, and check the purple state in the menu bar, glance panel, and window. Remove the hooks and check that other hooks in the file are unchanged. |
+| Agents | Start a Claude Code or Codex session and make sure that it appears with its folder, CPU, and processes, and that the Power pane shows its watts. |
 | Network | Exercise Wi-Fi and Ethernet separately and together if you have both. Compare the default route label with macOS and check that the rate columns stay aligned as units change. |
 | Disk Space | Open the pane and verify it leaves the filesystem alone until you click **Scan**. Confirm the scanner can cancel and retains the last completed ranking. |
 | Gauges | Add an idea to one pane, switch panes, relaunch, move it, then remove it. Check that an old recipe without a pane still opens from the sidebar. |
-| Presentation | Check light and dark appearance, each accent color, tabular values, and keyboard interaction. In a debug build, `GAUGEMAGE_SNAPSHOT=<folder>` renders every pane, a scrubbed CPU pane, the glance panels, and the General and Runs settings to PNG files without showing a window. Add `GAUGEMAGE_SNAPSHOT_DARK=1` for dark appearance. |
+| Presentation | Check light and dark appearance, each accent color, tabular values, and keyboard interaction. In a debug build, `GAUGEMAGE_SNAPSHOT=<folder>` renders every pane, a scrubbed CPU pane, the glance panels, and the settings to PNG files without showing a window. Add `GAUGEMAGE_SNAPSHOT_DARK=1` for dark appearance. |
 | Updates | Run an older test build with `GAUGEMAGE_UPDATE_FEED` set to a local `update.json` signed with a test key. Make sure that it installs the new version when it quits, that a debug build with `GAUGEMAGE_UPDATE_IDLE=0` restarts into the new version, and that it refuses a download signed with another key. |
-| Website | Test the header installer link, view selector, all four themes, full-size previews, and mobile layout. |
+| Website | Move the pointer over the 80.7 hours, open the script, copy the install command, choose each CPU graph, press **Move to Efficiency** and **Move Back**, and scrub the history. Do this at desktop and phone width, and once with Reduce Motion on. |
 
 ## Package a local preview
 
@@ -45,6 +45,10 @@ open .build/site/index.html
 ```
 
 The script packages the current Git commit and writes the landing page, DMG, and app source ZIP to `.build/site/`. The DMG contains an ad hoc–signed app. Test the package you intend to distribute by mounting it, checking the app version, and opening it on a supported Mac. See the README for installer details.
+
+## Render the film
+
+`film/app.html` draws the windows of GaugeMage with demo data. `film/film.js` moves them into a scene and draws each moment. To make the video, run `node film/render.mjs .build/film/gaugemage-film.mp4`. To see single moments, run `node film/render.mjs --stills <folder> 0 1.8 2.9`. Both need Google Chrome, and the video needs ffmpeg.
 
 ## Publish a release
 

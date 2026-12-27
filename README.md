@@ -12,7 +12,15 @@ In **Settings → General**, choose the appearance and the accent color for grap
 
 ## Install
 
-Open the DMG and drag GaugeMage into Applications. The preview builds are ad hoc–signed and macOS may block the first launch because these builds lack Apple notarization. [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445)
+Run this command in Terminal:
+
+```sh
+curl -fsSL https://gaugemage.app/install | sh
+```
+
+The [script](site/install) compares the download with its published SHA-256, copies GaugeMage to `/Applications`, and opens it.
+
+You can also open the DMG and drag GaugeMage into Applications. Apple did not notarize these builds, so macOS blocks the first launch of a copy that a browser downloaded. To open it, go to **System Settings → Privacy & Security** and choose **Open Anyway**. [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445)
 
 GaugeMage updates itself. Once a day it reads `update.json` from gaugemage.app. If a download does not carry a valid signature from the key in `Info.plist`, GaugeMage does not install it. When GaugeMage quits, or when the Mac is idle and no GaugeMage window is open, the update installs. To stop the checks, turn off **Check for Updates Automatically** in **Settings → General**.
 
