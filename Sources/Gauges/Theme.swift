@@ -4,10 +4,8 @@ import SwiftUI
 /// One native palette. System colors follow light, dark and Increase Contrast.
 /// The user chooses only the accent that draws data series.
 struct InstrumentTheme {
-  /// Orange, red, pink and purple stay out of the list. They carry pressure and waiting.
+  /// Orange, red, pink and purple stay out of the list, so no accent reads as pressure.
   static let accents = ["System", "Blue", "Teal", "Green", "Graphite"]
-  /// Waiting on you. No other state or series uses this color.
-  static let waiting = Color(nsColor: .systemPurple)
   static let warning = Color(nsColor: .systemOrange)
   static let critical = Color(nsColor: .systemRed)
 
@@ -53,6 +51,8 @@ struct InstrumentTheme {
   let muted = Color(nsColor: .secondaryLabelColor)
   let rule = Color(nsColor: .separatorColor)
   let trace: Color
+  /// Work on the efficiency cores, in the power flow. Teal stands in when the accent is green.
+  let efficiency: Color
   /// The second series, such as upload or GPU. It is neutral, so it never reads as pressure.
   let secondary: Color
   let design = Font.Design.default
@@ -61,6 +61,7 @@ struct InstrumentTheme {
   init(_ name: String, dark: Bool = false) {
     self.name = InstrumentTheme.accent(from: name)
     trace = InstrumentTheme.color(self.name)
+    efficiency = Color(nsColor: self.name == "Green" ? .systemTeal : .systemGreen)
     secondary = Color(nsColor: self.name == "Graphite" ? .systemBlue : .systemGray)
   }
 

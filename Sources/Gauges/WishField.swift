@@ -1,57 +1,47 @@
 import AppKit
 import SwiftUI
 
-/// Let the field editor dispatch ordinary text input and palette navigation separately.
+/// The field for a wish. It takes the focus when it appears, and sends the keys of the list below it.
 struct WishField: NSViewRepresentable {
-  @Binding var text: String
-  let monospaced: Bool
-  let focusRequest: Int
+  let text: String
+  let type: (String) -> Void
   let completion: () -> String?
-  let activate: () -> Void
   let move: (Int) -> Bool
   let submit: () -> Void
+  /// Returns false when there is nothing to clear, so Escape closes the panel.
   let dismiss: () -> Bool
 
   final class Field: NSTextField {
-    var activate: (() -> Void)?
-    override func mouseDown(with event: NSEvent) {
-      super.mouseDown(with: event)
-      activate?()
-    }
-    override func becomeFirstResponder() -> Bool {
-      let accepted = super.becomeFirstResponder()
-      if accepted && NSApp.currentEvent?.type == .keyDown { activate?() }
-      return accepted
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let window = self.window, window.isVisible, self.currentEditor() == nil else { return }
+        window.makeFirstResponder(self)
+      }
     }
   }
   final class Coordinator: NSObject, NSTextFieldDelegate {
     var input: WishField
-    var lastFocusRequest: Int
-    init(_ input: WishField) {
-      self.input = input
-      lastFocusRequest = input.focusRequest
-    }
+    init(_ input: WishField) { self.input = input }
     func controlTextDidChange(_ notification: Notification) {
       guard let field = notification.object as? NSTextField else { return }
-      input.text = field.stringValue
-      input.activate()
+      input.type(field.stringValue)
     }
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool
-    {
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
       guard !textView.hasMarkedText() else { return false }
-      if command == #selector(NSResponder.insertTab(_:)), let suggestion = input.completion() {
-        textView.insertText(
-          suggestion, replacementRange: NSRange(location: 0, length: textView.string.utf16.count))
+      switch command {
+      case #selector(NSResponder.insertTab(_:)):
+        guard let suggestion = input.completion() else { return false }
+        textView.insertText(suggestion, replacementRange: NSRange(location: 0, length: textView.string.utf16.count))
         return true
-      }
-      if command == #selector(NSResponder.insertNewline(_:)) {
+      case #selector(NSResponder.insertNewline(_:)):
         input.submit()
         return true
+      case #selector(NSResponder.moveUp(_:)): return input.move(-1)
+      case #selector(NSResponder.moveDown(_:)): return input.move(1)
+      case #selector(NSResponder.cancelOperation(_:)): return input.dismiss()
+      default: return false
       }
-      if command == #selector(NSResponder.moveUp(_:)) { return input.move(-1) }
-      if command == #selector(NSResponder.moveDown(_:)) { return input.move(1) }
-      if command == #selector(NSResponder.cancelOperation(_:)) { return input.dismiss() }
-      return false
     }
   }
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -59,25 +49,18 @@ struct WishField: NSViewRepresentable {
     let field = Field()
     field.placeholderString = "What do you wish you could see?"
     field.setAccessibilityLabel("What do you wish you could see?")
-    field.isEditable = true
-    field.isSelectable = true
-    field.bezelStyle = .roundedBezel
-    field.isBezeled = true
+    field.isBezeled = false
+    field.drawsBackground = false
+    field.focusRingType = .none
+    field.font = .systemFont(ofSize: 14)
+    field.cell?.isScrollable = true
+    field.cell?.wraps = false
     field.delegate = context.coordinator
     field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     return field
   }
   func updateNSView(_ field: Field, context: Context) {
     context.coordinator.input = self
-    let font: NSFont = monospaced ? .monospacedSystemFont(ofSize: 12, weight: .regular) : .systemFont(ofSize: 13)
-    if field.font != font { field.font = font }
-    field.activate = activate
-    if context.coordinator.lastFocusRequest != focusRequest {
-      context.coordinator.lastFocusRequest = focusRequest
-      DispatchQueue.main.async { [weak field] in
-        if let field { field.window?.makeFirstResponder(field) }
-      }
-    }
     if field.stringValue != text { field.stringValue = text }
   }
 }

@@ -17,9 +17,9 @@ int gm_processes(GMProcess *rows, int capacity) {
   mach_timebase_info_data_t clock;
   mach_timebase_info(&clock);
   for (int i = 0; i < count && i < capacity; ++i) {
-    struct rusage_info_v2 info;
+    struct rusage_info_v6 info;
     if (pids[i] <= 0 ||
-        proc_pid_rusage(pids[i], RUSAGE_INFO_V2, (rusage_info_t *)&info))
+        proc_pid_rusage(pids[i], RUSAGE_INFO_V6, (rusage_info_t *)&info))
       continue;
     GMProcess *p = &rows[n];
     if (proc_name(pids[i], p->name, sizeof(p->name)) <= 0)
@@ -31,11 +31,15 @@ int gm_processes(GMProcess *rows, int capacity) {
                   ? (int32_t)bsd.pbsi_ppid
                   : 0;
     p->start = info.ri_proc_start_abstime;
-    p->time_ns =
-        (uint64_t)((long double)(info.ri_user_time + info.ri_system_time) *
-                   clock.numer / clock.denom);
+    long double tick = (long double)clock.numer / clock.denom;
+    p->time_ns = (uint64_t)((info.ri_user_time + info.ri_system_time) * tick);
     p->resident = info.ri_resident_size;
     p->written = info.ri_diskio_byteswritten;
+    p->child_ns = (uint64_t)((info.ri_child_user_time + info.ri_child_system_time) * tick);
+    p->energy = info.ri_energy_nj;
+    p->energy_p = info.ri_penergy_nj;
+    p->instructions = info.ri_instructions;
+    p->instructions_p = info.ri_pinstructions;
     ++n;
   }
   free(pids);

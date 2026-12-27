@@ -9,20 +9,12 @@ struct RunReading: Codable, Identifiable, Equatable {
   let cpu: Double, resident: Double, processes: Int
   /// The descendant that led measured CPU in this sample.
   var busiest: String? = nil
-  /// "waiting" for approval, "input" requested, "active", or "idle".
+  /// "active" or "idle".
   let state: String
   var since: Date? = nil
-  var tool: String? = nil
-  /// True when an installed hook reported this run. Approval state is only known with a hook.
-  var hooked: Bool? = nil
   /// Bytes the process tree wrote to disk, including files it deleted. A process counts from its
   /// start, so a run that began before GaugeMage still shows what its live processes wrote.
   var written: Double? = nil
-  /// A wait for approval that began within the last hour. Older waits are usually
-  /// sessions left open, so they stay in the Runs list but do not raise the banner.
-  func waitsNow(at date: Date) -> Bool {
-    state == "waiting" && (since.map { date.timeIntervalSince($0) < 3600 } ?? true)
-  }
   /// Everything except what changes from sample to sample: the numbers and the state, which
   /// flips between active and idle often. When any run's details change, the next history
   /// line writes the full runs again.
@@ -34,7 +26,7 @@ struct RunReading: Codable, Identifiable, Equatable {
     RunReading(
       pid: pid, agent: agent, directory: directory, started: started, cpu: load.c,
       resident: load.r, processes: load.n, busiest: load.b, state: load.s, since: load.w,
-      tool: tool, hooked: hooked, written: load.d)
+      written: load.d)
   }
   /// The full runs of a slim history line: the last full line's details, matched by pid, with
   /// this line's loads in this line's order. nil when a load has no details, so a mismatch
@@ -81,9 +73,7 @@ enum Runs {
     ("/@google/gemini-cli/", "gemini"), ("/pi-coding-agent/", "pi"), ("/@sourcegraph/amp/", "amp"),
     ("/@github/copilot/", "copilot"), ("/@qwen-code/", "qwen"), ("/site-packages/aider/", "aider"),
   ]
-  static let directory = Paths.root.appendingPathComponent("Runs")
-  static var events: URL { directory.appendingPathComponent("events.jsonl") }
-  static let rank = ["waiting": 0, "input": 1, "active": 2, "idle": 3]
+  static let rank = ["active": 0, "idle": 1]
   /// Bytes per second that mark a run as working. A run that waits on its model streams the
   /// reply at 2 to 12 KB/s, while one at its prompt sends about 1 KB/s with single bursts.
   static let workingRate = 1500.0
@@ -158,13 +148,6 @@ enum Runs {
   }
 }
 
-/// A hook event, reduced to metadata. Prompts, tool input and replies are never stored.
-struct HookEvent: Codable {
-  let t: Double, agent: String, pid: Int32, event: String
-  var kind: String? = nil, tool: String? = nil, session: String? = nil
-  var transcript: String? = nil, cwd: String? = nil
-}
-
 /// Claude Code's kernel process name is its version, such as 2.1.330. Inside a Claude Code run,
 /// show it as claude 2.1.330.
 func processLabel(_ name: String, run: Int32?, runs: [RunReading]) -> String {
@@ -223,8 +206,6 @@ struct RunRow: Identifiable {
   var status: String {
     if let ended { return "Ended " + shortStamp(ended) }
     switch run.state {
-    case "waiting": return "Waiting for approval" + (run.tool.map { " · " + $0 } ?? "")
-    case "input": return "Waiting for your reply"
     case "active": return "Active" + (run.busiest.map { " · " + $0 } ?? "")
     default: return "Idle" + (run.since.map { " since " + shortStamp($0) } ?? "")
     }
@@ -245,24 +226,16 @@ struct RunProcess {
   var wrote: Double = 0
 }
 
-/// Runs in the recorder process. Hook events arrive through a file that hooks append to.
+/// Runs in the recorder process.
 final class RunTracker {
   private var meta = [Int32: (directory: String, started: Date)]()
   private var lastActive = [Int32: Date]()
   /// Bytes each run wrote to disk. A process that starts and exits between two samples is missed.
   private var written = [Int32: Double]()
-  private var latest = [Int32: HookEvent]()
-  private var offset: UInt64 = 0
-  private let eventsFile: URL
-  /// When each run process was first seen. Processes alive at the first sample count as old.
-  private var seen = [Int32: Date]()
-  private var sampled = false
   /// Process to run, from the latest sample.
   private(set) var owner = [Int32: Int32]()
   /// Script agents by pid, read from each interpreter's arguments once.
   private var scripts = [Int32: (name: String, kind: String?)]()
-
-  init(events: URL = Runs.events) { eventsFile = events }
 
   private func script(_ p: RunProcess) -> String? {
     guard Runs.interpreter(p.name) else { return nil }
@@ -286,7 +259,6 @@ final class RunTracker {
     for p in procs { kinds[p.pid] = Runs.kind(pid: p.pid, name: p.name) ?? script(p) }
     scripts = scripts.filter { byPid[$0.key] != nil }
     let roots = Runs.roots(procs, kinds: kinds)
-    readHookEvents()
     // A launcher can start sibling agent processes for one session, such as a Codex app-server
     // and its terminal client. Siblings of one agent in one directory are one run.
     var groups = [String: [(root: RunProcess, members: [RunProcess])]]()
@@ -320,9 +292,6 @@ final class RunTracker {
       let members = group.flatMap(\.members)
       for member in members { owner[member.pid] = pid }
       let roots = Set(group.map(\.root.pid))
-      for member in members where seen[member.pid] == nil { seen[member.pid] = sampled ? now : .distantPast }
-      // Claude Code keeps the Mac awake with caffeinate while a turn is open, even during a request.
-      let work = members.filter { !roots.contains($0.pid) && $0.name != "caffeinate" }
       let cpu = members.reduce(0) { $0 + $1.load }
       let busiest = members.filter { !roots.contains($0.pid) }.max { $0.load < $1.load }
         .flatMap { $0.load * Double(cores) >= 1 ? $0.name : nil }
@@ -331,115 +300,22 @@ final class RunTracker {
       let bytes = members.reduce(0) { $0 + (network[$1.pid] ?? 0) }
       written[pid, default: 0] += members.reduce(0) { $0 + $1.wrote }
       if cpu * Double(cores) >= 2 || bytes >= Runs.workingRate { lastActive[pid] = now }
-      let event = group.compactMap { latest[$0.root.pid] }.max { $0.t < $1.t }.flatMap {
-        $0.t >= started.timeIntervalSince1970 - 1 ? $0 : nil
-      }
-      var state = lastActive[pid].map { now.timeIntervalSince($0) < 6 } == true ? "active" : "idle"
-      var since = state == "idle" ? lastActive[pid] ?? started : nil
-      var tool: String?
-      if let event {
-        let at = Date(timeIntervalSince1970: event.t)
-        switch event.event {
-        case "PermissionRequest" where !answered(event, work, now: now):
-          // Claude Code asks its questions through the approval prompt.
-          state = event.tool == "AskUserQuestion" ? "input" : "waiting"
-          since = at
-          tool = state == "waiting" ? event.tool : nil
-        case "Notification" where !answered(event, work, now: now):
-          state = "input"
-          since = at
-        case "Stop" where state == "idle":
-          since = max(at, since ?? at)
-        default: break
-        }
-      }
+      let state = lastActive[pid].map { now.timeIntervalSince($0) < 6 } == true ? "active" : "idle"
+      let since = state == "idle" ? lastActive[pid] ?? started : nil
       runs.append(
         RunReading(
           pid: pid, agent: Runs.agents[kinds[pid] ?? ""] ?? lead.root.name,
           directory: info.directory, started: started, cpu: (cpu * 100).rounded() / 100,
           resident: members.reduce(0) { $0 + $1.resident }.rounded(), processes: members.count,
-          busiest: busiest, state: state, since: since, tool: tool,
-          hooked: event == nil ? nil : true, written: written[pid]))
+          busiest: busiest, state: state, since: since, written: written[pid]))
     }
     let alive = Set(roots.map(\.pid))
     meta = meta.filter { alive.contains($0.key) }
     lastActive = lastActive.filter { alive.contains($0.key) }
     written = written.filter { alive.contains($0.key) }
-    latest = latest.filter { alive.contains($0.key) }
-    seen = seen.filter { owner[$0.key] != nil }
-    sampled = true
     return runs.sorted {
       (Runs.rank[$0.state] ?? 9, $1.cpu) < (Runs.rank[$1.state] ?? 9, $0.cpu)
     }
   }
 
-  /// A process that starts after the request and runs for 10 seconds means someone answered it,
-  /// because no hook fires between an approval and the end of a long command. A shorter process
-  /// is often a hook that announces the request, such as a sound. CPU is no signal: an agent
-  /// uses about 2 percent of a core to draw its prompt. A transcript write is no signal either,
-  /// because two agent processes can share one session.
-  private func answered(_ event: HookEvent, _ work: [RunProcess], now: Date) -> Bool {
-    work.contains { p in
-      seen[p.pid].map { $0.timeIntervalSince1970 > event.t && now.timeIntervalSince($0) >= 10 } == true
-    }
-  }
-
-  private func readHookEvents() {
-    guard let handle = try? FileHandle(forUpdating: eventsFile) else { return }
-    defer { try? handle.close() }
-    let size = (try? handle.seekToEnd()) ?? 0
-    if size < offset { offset = 0 }
-    guard size > offset else { return }
-    try? handle.seek(toOffset: offset)
-    guard let data = try? handle.readToEnd() else { return }
-    // Only complete lines count. A hook mid-write finishes its line before the next read.
-    guard let end = data.lastIndex(of: 10) else { return }
-    let decoder = JSONDecoder()
-    for line in data[..<end].split(separator: 10) {
-      if let e = try? decoder.decode(HookEvent.self, from: Data(line)),
-        e.t >= (latest[e.pid]?.t ?? 0)
-      {
-        latest[e.pid] = e
-      }
-    }
-    offset += UInt64(end - data.startIndex + 1)
-    if offset > 1_000_000, offset == size {
-      try? handle.truncate(atOffset: 0)
-      offset = 0
-    }
-  }
-}
-
-/// `GaugeMage --hook claude|codex`: append one metadata line, print nothing, exit 0.
-func recordHook(agent: String) {
-  let input = FileHandle.standardInput.readData(ofLength: 4 << 20)
-  guard let json = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any],
-    let name = json["hook_event_name"] as? String
-  else { return }
-  // Hooks run below the agent process, so the nearest agent ancestor is the run.
-  var pid = getppid()
-  var owner: Int32 = 0
-  for _ in 0..<8 where pid > 1 {
-    var buffer = [CChar](repeating: 0, count: 64)
-    _ = proc_name(pid, &buffer, UInt32(buffer.count))
-    if Runs.kind(pid: pid, name: String(cString: buffer)) != nil {
-      owner = pid
-      break
-    }
-    pid = gm_parent(pid, nil, 0)
-  }
-  guard owner > 0 else { return }
-  let event = HookEvent(
-    t: Date().timeIntervalSince1970, agent: agent, pid: owner, event: name,
-    kind: json["notification_type"] as? String, tool: json["tool_name"] as? String,
-    session: json["session_id"] as? String, transcript: json["transcript_path"] as? String,
-    cwd: json["cwd"] as? String)
-  guard var line = try? JSONEncoder().encode(event) else { return }
-  line.append(10)
-  try? FileManager.default.createDirectory(
-    at: Runs.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-  let fd = open(Runs.events.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
-  guard fd >= 0 else { return }
-  _ = line.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
-  close(fd)
 }

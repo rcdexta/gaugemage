@@ -76,14 +76,12 @@ struct FloatingInstrument: View {
               .allowsHitTesting(false).frame(height: 52)
               SpanCaption(from: model.history.first?.date, to: r.date, skin: skin)
             }
-              // The top gridline's value, worked out the way Trace sets its ceiling.
+              // The values of the top and the bottom gridline, worked out the way Trace sets them.
               VStack(alignment: .trailing) {
                 Text(
-                  recipe.display(
-                    recipe.sensor.percent
-                      ? 100 : max(1, model.history.compactMap(recipe.value).max() ?? 1)))
+                  recipe.display(recipe.range(model.history).upperBound))
                 Spacer()
-                Text(recipe.display(0))
+                Text(recipe.display(recipe.range(model.history).lowerBound))
               }.font(.ui(.caption2)).foregroundStyle(skin.muted).frame(height: 52)
           }
         }

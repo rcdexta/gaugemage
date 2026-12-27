@@ -5,6 +5,8 @@ struct Track: Identifiable {
   enum Kind {
     /// A line with a filled area, on a 0...ceiling scale.
     case series([Double?], ceiling: Double, color: Color)
+    /// A line without a fill, for a number whose graph does not start at zero.
+    case line([Double?], range: ClosedRange<Double>, color: Color)
     /// Download above the center line and upload below it.
     /// Independent gives each half its own scale. Use it only where each half's scale is labelled.
     case mirrored(
@@ -13,8 +15,6 @@ struct Track: Identifiable {
     case heat([[Double?]], color: Color, groups: [HeatGroup] = [])
     /// States drawn as colored spans: 0 none, 1 warning, 2 critical.
     case band([Int?])
-    /// Run CPU, with spans where the run waited for approval.
-    case run([Double?], waiting: [Bool], ceiling: Double, color: Color)
     /// Series stacked from the base up, first layer at the bottom.
     case stacked([Layer], ceiling: Double)
     /// Columns colored by level: 0 the data color, 1 warning, 2 critical.
@@ -260,6 +260,20 @@ struct TrackCanvas: View {
     switch kind {
     case .series(let values, let ceiling, let color):
       area(values, ceiling: ceiling, color: color, base: size.height - pad, up: true)
+    case .line(let values, let range, let color):
+      var line = Path(), open = false
+      for i in frames.indices {
+        guard let v = values[i] else {
+          open = false
+          continue
+        }
+        let share = (v - range.lowerBound) / (range.upperBound - range.lowerBound)
+        let point = CGPoint(x: x(i), y: pad + h * (1 - min(1, max(0, share))))
+        if open, !timeline.breaks(i) { line.addLine(to: point) } else { line.move(to: point) }
+        line.addLine(to: CGPoint(x: point.x + width(i), y: point.y))
+        open = true
+      }
+      ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
     case .mirrored(let down, let up, let dc, let uc, let independent):
       let shared = max(1, (down + up).compactMap { $0 }.max() ?? 1)
       let mid = (size.height / 2).rounded()
@@ -341,13 +355,6 @@ struct TrackCanvas: View {
           Path(CGRect(x: x(i), y: pad, width: width(i), height: h)),
           with: .color(color.opacity(0.75)))
       }
-    case .run(let values, let waiting, let ceiling, let color):
-      for (i, wait) in waiting.enumerated() where wait && i < frames.count {
-        ctx.fill(
-          Path(CGRect(x: x(i), y: pad, width: width(i), height: h)),
-          with: .color(InstrumentTheme.waiting.opacity(0.35)))
-      }
-      area(values, ceiling: ceiling, color: color, base: size.height - pad, up: true)
     case .stacked(let layers, let ceiling):
       // Running totals, drawn from the top layer down. Each lower fill replaces the one above.
       var sums = [[Double?]]()

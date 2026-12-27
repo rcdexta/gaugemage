@@ -35,9 +35,17 @@ enum JSONReading {
     return result
   }
 }
+/// Reads what the saved gauges take from outside: numbers in JSON files, and the spells that the user cast.
 final class FileSampler {
+  /// The last run of one spell.
+  private struct Run {
+    var value: Double?, problem: String?
+    var next = Date.distantPast, fresh = Date.distantPast, busy = false
+  }
   private let queue = DispatchQueue(label: "GaugeMage.files", qos: .utility), lock = NSLock()
+  private let casting = DispatchQueue(label: "GaugeMage.spells", qos: .utility, attributes: .concurrent)
   private var values = [String: Double](), stamp = Date.distantPast, timer: DispatchSourceTimer?
+  private var runs = [String: Run](), names = Set<String>()
   init() {
     let t = DispatchSource.makeTimerSource(queue: queue)
     t.schedule(deadline: .now(), repeating: 4)
@@ -48,27 +56,71 @@ final class FileSampler {
   func latest() -> [String: Double]? {
     lock.lock()
     defer { lock.unlock() }
-    return Date().timeIntervalSince(stamp) < 10 && !values.isEmpty ? values : nil
+    var all = Date().timeIntervalSince(stamp) < 10 ? values : [:]
+    for (key, run) in runs where run.fresh > Date() { all[key] = run.value }
+    return all.isEmpty ? nil : all
+  }
+  /// Why a spell has no number now, by source key.
+  func problems() -> [String: String]? {
+    lock.lock()
+    defer { lock.unlock() }
+    let found = runs.filter { $0.value.fresh <= Date() }.compactMapValues(\.problem)
+    return found.isEmpty ? nil : found
+  }
+  /// The apps that a saved gauge watches, so the recorder keeps them even when they use little.
+  func watched() -> Set<String> {
+    lock.lock()
+    defer { lock.unlock() }
+    return names
   }
   private func refresh() {
+    let recipes = ((try? FileManager.default.contentsOfDirectory(
+      at: Paths.recipes, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }
+      .compactMap { try? JSONDecoder().decode(Recipe.self, from: Data(contentsOf: $0)) }
     var result = [String: Double]()
     var objects = [String: [String: Double]]()
-    for url
-      in (try? FileManager.default.contentsOfDirectory(
-        at: Paths.recipes, includingPropertiesForKeys: nil)) ?? [] where url.pathExtension == "json"
-    {
-      guard let data = try? Data(contentsOf: url),
-        let r = try? JSONDecoder().decode(Recipe.self, from: data), r.sensor == .fileValue,
-        let path = r.file, let field = r.field
-      else { continue }
+    for r in recipes where r.sensor == .fileValue {
+      guard let path = r.file, let field = r.field else { continue }
       if objects[path] == nil {
         objects[path] = (try? JSONReading.fields(JSONReading.lastObject(path))) ?? [:]
       }
       result[r.sourceKey] = objects[path]?[field]
     }
+    let approved = recipes.contains { $0.spell != nil } ? CastSpells.load() : []
+    var due = [String: Spell]()
+    for r in recipes {
+      if let spell = r.spell, approved.contains(spell.id), (try? spell.validate()) != nil { due[r.sourceKey] = spell }
+    }
     lock.lock()
     values = result
     stamp = Date()
+    names = Set(recipes.filter { $0.sensor == .processPower }.flatMap(\.processes))
+    runs = runs.filter { due[$0.key] != nil }
+    due = due.filter { key, _ in
+      let run = runs[key] ?? Run()
+      // At most four spells run at the same time.
+      guard !run.busy, run.next <= Date(), runs.values.filter(\.busy).count < 4 else { return false }
+      runs[key, default: Run()].busy = true
+      return true
+    }
     lock.unlock()
+    for (key, spell) in due {
+      casting.async { [weak self] in
+        let result = SpellBox.run(spell)
+        guard let self else { return }
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        guard var run = self.runs[key] else { return }
+        run.busy = false
+        run.next = Date().addingTimeInterval(Double(spell.every))
+        switch result {
+        case .success(let value):
+          // A number stays valid for three runs. After that the gauge shows a gap, not an old value.
+          (run.value, run.problem, run.fresh) = (value, nil, Date().addingTimeInterval(Double(spell.every) * 3 + 20))
+        case .failure(let failure): run.problem = failure.localizedDescription
+        }
+        self.runs[key] = run
+      }
+    }
   }
 }

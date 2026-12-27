@@ -5,7 +5,7 @@ import AppKit
 #endif
 
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--hook" {
-  recordHook(agent: CommandLine.arguments[2])
+  // An agent that started before the update can still call the old hook.
   exit(0)
 } else if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--sampler",
   let pid = Int32(CommandLine.arguments[2])

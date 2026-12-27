@@ -7,7 +7,7 @@ struct Trace: View {
     GeometryReader { geo in
       Canvas { ctx, size in
         let vals = frames.map(recipe.value)
-        let ceiling = recipe.sensor.percent ? 100 : max(1, vals.compactMap { $0 }.max() ?? 1)
+        let range = recipe.range(frames)
         let w = size.width - 7
         let h = size.height - 9
         let start = frames.first?.date.timeIntervalSince1970 ?? 0
@@ -31,7 +31,7 @@ struct Trace: View {
             continue
           }
           let x = 3 + w * (r.date.timeIntervalSince1970 - start) / duration
-          let y = 4 + h * (1 - min(1, max(0, v / ceiling)))
+          let y = 4 + h * (1 - min(1, max(0, (v - range.lowerBound) / (range.upperBound - range.lowerBound))))
           let pt = CGPoint(x: x, y: y)
           if previous == nil || r.session != previous?.session
             || r.date.timeIntervalSince(previous!.date) > 9
@@ -51,7 +51,7 @@ struct Trace: View {
           endX = x
         }
         completeArea()
-        if recipe.chart == "area" { ctx.fill(fill, with: .color(color.opacity(0.16))) }
+        if recipe.chart == "area", range.lowerBound == 0 { ctx.fill(fill, with: .color(color.opacity(0.16))) }
         if recipe.chart != "bars" {
           ctx.stroke(line, with: .color(color), lineWidth: skin.name == "Graphite" ? 2.8 : 1.65)
         }
@@ -59,7 +59,7 @@ struct Trace: View {
           let i = frames.lastIndex(where: { $0.date <= target }), let v = vals[i]
         {
           let x = 3 + w * (frames[i].date.timeIntervalSince1970 - start) / duration
-          let y = 4 + h * (1 - min(1, max(0, v / ceiling)))
+          let y = 4 + h * (1 - min(1, max(0, (v - range.lowerBound) / (range.upperBound - range.lowerBound))))
           var mark = Path()
           mark.move(to: CGPoint(x: x, y: 4))
           mark.addLine(to: CGPoint(x: x, y: 4 + h))

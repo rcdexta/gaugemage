@@ -6,35 +6,30 @@ struct SavedGauge: Identifiable {
   var recipe: Recipe
 }
 
-enum CustomWish: Equatable {
-  case idle
-  case asking(String)
-  case ready(Recipe, pane: String)
-  case failed(String)
+/// A move to the efficiency cores, with the measured use before it.
+struct CoreMove: Equatable {
+  struct Use: Equatable {
+    let watts: Double, instructions: Double
+    init(_ samples: [PowerOwner]) {
+      let count = Double(max(1, samples.count))
+      watts = samples.reduce(0) { $0 + $1.watts } / count
+      instructions = samples.reduce(0) { $0 + $1.instructions } / count
+    }
+  }
+  let pid: Int32, date: Date, before: Use
 }
 
 final class Model: ObservableObject {
-  @Published var customWish = CustomWish.idle
-
-  @MainActor func requestWidget(_ request: String) {
-    if case .asking = customWish { return }
-    let client = provider, pane = view
-    customWish = .asking(client)
-    Task {
-      do {
-        let recipe = try await Task.detached(priority: .utility) {
-          try Wishes.providerRecipe(request, provider: client)
-        }.value
-        customWish = .ready(recipe, pane: pane)
-      } catch { customWish = .failed(error.localizedDescription) }
-    }
-  }
+  /// The wish in progress. It outlives the panel, so a click elsewhere does not lose it.
+  private(set) lazy var wish = WishSession(model: self)
+  /// The approved spells, by id.
+  @Published private(set) var castSpells = CastSpells.load()
 
   @MainActor lazy var folderUsage = FolderUsage()
-  static let builtInSignals = ["Agents", "CPU", "Memory", "Network", "Disk Space"]
+  static let builtInSignals = ["Power", "Agents", "CPU", "Memory", "Network", "Disk Space"]
   @Published var history = [Reading]()
   @Published var selection: Date?
-  @Published var view = "CPU"
+  @Published var view = "Power"
   @Published var recipes = [SavedGauge]()
   @Published var issue: String?
   @Published var stale = true
@@ -53,6 +48,10 @@ final class Model: ObservableObject {
     panelStyles[signal] ?? GraphStyle.options[signal]?.first?.tag ?? ""
   }
   @Published var pins: [String] { didSet { UserDefaults.standard.set(pins, forKey: "pins") } }
+  /// Adds a readout at the right end of the menu bar item, or takes it out.
+  func pin(_ key: String, _ on: Bool) { pins = pins.filter { $0 != key } + (on ? [key] : []) }
+  /// The name of a built-in signal or a saved gauge.
+  func title(_ key: String) -> String { recipes.first { $0.id == key }?.recipe.title ?? key }
   @Published var palette: String {
     didSet { UserDefaults.standard.set(palette, forKey: "palette") }
   }
@@ -65,6 +64,9 @@ final class Model: ObservableObject {
   @Published var provider: String {
     didSet { UserDefaults.standard.set(provider, forKey: "provider") }
   }
+  /// What each owner used before GaugeMage moved it to the efficiency cores, by pid.
+  @Published private(set) var moves = [Int32: CoreMove]()
+  private var commands: FileHandle?
   private var worker: Process?, incoming: DispatchSourceRead?, watchdog: Timer?
   private var lastStart = Date.distantPast, lastCatchup = Date.distantPast
   private let io = DispatchQueue(label: "GaugeMage.receive", qos: .utility)
@@ -85,7 +87,7 @@ final class Model: ObservableObject {
       ?? d.string(forKey: "cpuPanelStyle").map { ["CPU": $0] } ?? [:]
     if let style = styles.removeValue(forKey: "Runs") { styles["Agents"] = style }
     panelStyles = styles
-    pins = (d.stringArray(forKey: "pins") ?? ["Agents", "CPU", "Network"]).map { $0 == "Runs" ? "Agents" : $0 }
+    pins = (d.stringArray(forKey: "pins") ?? ["CPU", "Network"]).map { $0 == "Runs" ? "Agents" : $0 }
     palette = InstrumentTheme.accent(from: d.string(forKey: "palette"))
     appearance = d.string(forKey: "appearance") ?? "System"
     // A new install drafts gauges with the agent it finds, Claude Code first.
@@ -121,6 +123,11 @@ final class Model: ObservableObject {
   }
   func stop() {
     watchdog?.invalidate()
+    // A closed pipe ends the recorder, which first lets every moved process use all cores again.
+    try? commands?.close()
+    commands = nil
+    let limit = Date().addingTimeInterval(1.5)
+    while worker?.isRunning == true, Date() < limit { usleep(20_000) }
     incoming?.cancel()
     if worker?.isRunning == true { worker?.terminate() }
   }
@@ -166,6 +173,14 @@ final class Model: ObservableObject {
       history = unique.values.sorted { $0.date < $1.date }
     }
     guard let last = latest else { return }
+    // A recorder that restarted holds nothing, and an owner that ended needs no record.
+    for (pid, move) in moves where last.date.timeIntervalSince(move.date) > 6 {
+      guard let owner = last.power?.owners.first(where: { $0.pid == pid }) else {
+        moves[pid] = nil
+        continue
+      }
+      if owner.held != true { send("hold", pid) }
+    }
     let age = max(0, Date().timeIntervalSince(last.date))
     stale = age >= 6
     chipEnd = last.date.addingTimeInterval(floor(age / 2) * 2)
@@ -202,6 +217,11 @@ final class Model: ObservableObject {
     proc.executableURL = Bundle.main.executableURL
     proc.arguments = ["--sampler", String(getpid())]
     proc.standardOutput = child
+    let input = Pipe()
+    proc.standardInput = input
+    let writer = input.fileHandleForWriting
+    _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+    _ = fcntl(writer.fileDescriptor, F_SETFD, FD_CLOEXEC)
     let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: io)
     source.setEventHandler { [weak self] in
       var bytes = [UInt8](repeating: 0, count: 256 * 1024)
@@ -228,12 +248,36 @@ final class Model: ObservableObject {
     do {
       try proc.run()
       worker = proc
+      commands = writer
       try child.close()
     } catch {
       source.cancel()
       issue = error.localizedDescription
     }
   }
+  private func send(_ command: String, _ pid: Int32) {
+    try? commands?.write(contentsOf: Data((command + " " + String(pid) + "\n").utf8))
+  }
+
+  /// Moves an owner and everything it started to the efficiency cores, or lets it use every core.
+  func setEfficiency(_ owner: PowerOwner, _ on: Bool) {
+    guard owner.movable else { return }
+    if on {
+      let recent = history.suffix(5).compactMap { f in f.power?.owners.first { $0.pid == owner.pid } }
+      moves[owner.pid] = CoreMove(pid: owner.pid, date: Date(), before: CoreMove.Use(recent))
+    } else {
+      moves[owner.pid] = nil
+    }
+    send(on ? "hold" : "free", owner.pid)
+  }
+
+  /// What a moved owner uses now, once two samples after the move are in.
+  func receipt(_ move: CoreMove) -> CoreMove.Use? {
+    let since = history.suffix(8).filter { $0.date.timeIntervalSince(move.date) > 3 }
+    let use = since.compactMap { f in f.power?.owners.first { $0.pid == move.pid } }
+    return use.count >= 2 ? CoreMove.Use(Array(use.suffix(5))) : nil
+  }
+
   func reloadRecipes() throws {
     var all = [SavedGauge]()
     var invalid = [String]()
@@ -247,6 +291,7 @@ final class Model: ObservableObject {
         all.append(SavedGauge(id: url.deletingPathExtension().lastPathComponent, recipe: r))
       } catch { invalid.append(url.lastPathComponent) }
     }
+    castSpells = CastSpells.load()
     recipes = all.sorted {
       $0.recipe.title.localizedCaseInsensitiveCompare($1.recipe.title) == .orderedAscending
     }
@@ -264,9 +309,22 @@ final class Model: ObservableObject {
     return key
   }
   func remove(_ id: String) throws {
+    let spell = recipes.first { $0.id == id }?.recipe.spell
     try FileManager.default.removeItem(at: Paths.recipes.appendingPathComponent(id + ".json"))
     pins.removeAll { $0 == id }
+    if let spell, !recipes.contains(where: { $0.id != id && $0.recipe.spell?.id == spell.id }) { CastSpells.remove(spell) }
     try reloadRecipes()
+  }
+  /// True for a spell that the user did not approve, or that changed since.
+  func needsCast(_ gauge: SavedGauge) -> Bool {
+    gauge.recipe.spell.map { !castSpells.contains($0.id) } ?? false
+  }
+  /// Why a gauge shows no number now.
+  func problem(_ gauge: SavedGauge) -> String? { latest?.fizzled?[gauge.recipe.sourceKey] }
+  /// Puts the recipe on the clipboard. Someone else can paste it as a wish, read it and cast it.
+  func copy(_ gauge: SavedGauge) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(gauge.recipe.shared.json, forType: .string)
   }
   /// Live runs at the selected time, then runs that ended inside the retained history.
   var runRoster: [RunRow] {
@@ -298,17 +356,6 @@ final class Model: ObservableObject {
         label + " · " + bytes(r.compressed) + " compressed · " + bytes(r.swap) + " swap"
       )
     }
-    if let run = r.runs?.first(where: { $0.waitsNow(at: r.date) }) {
-      // One time only: when the wait began, so the line never shows two different clocks.
-      return (
-        run.agent + " is waiting for approval",
-        run.project + (run.tool.map { " · " + $0 } ?? "")
-          + (run.since.map {
-            " · since " + timeFormat.string(from: $0).prefix(5) + " ("
-              + elapsed(r.date.timeIntervalSince($0)) + ")"
-          } ?? "")
-      )
-    }
     if r.thermal >= 2 {
       return (
         r.thermal == 3 ? "Critical thermal pressure" : "Serious thermal pressure",
@@ -322,15 +369,16 @@ final class Model: ObservableObject {
       )
     }
     if let warning = last.storageWarning { return ("Recording history is incomplete", warning) }
-    if let run = r.runs?.first(where: { $0.state == "input" }) {
-      return (
-        run.agent + " is waiting for your reply",
-        label + " · " + run.project
-          + (run.since.map { " · " + elapsed(r.date.timeIntervalSince($0)) } ?? "")
-      )
-    }
     if let free = r.diskFree, free < 5e9 {
       return ("Startup disk space is low", label + " · " + bytes(free) + " available")
+    }
+    if view == "Power", let power = r.power, let top = power.owners.first(where: { $0.short == nil }) {
+      let run = r.runs?.first { $0.pid == top.pid }
+      return (
+        (run.map { $0.agent + " in " + $0.project } ?? processLabel(top.name, run: nil, runs: []))
+          + " uses the most power",
+        label + " · " + watts(top.watts) + (power.mac.map { " of " + watts($0) } ?? "")
+      )
     }
     if view == "Agents", let run = r.runs?.max(by: { $0.cpu < $1.cpu }), run.cpu > 0 {
       return (

@@ -22,6 +22,22 @@ enum Layers {
     // System is a lighter accent, so gray stays the GPU's color beside these tracks.
     [.init(frames.map(\.system), skin.trace.opacity(0.5)), .init(frames.map(\.user), skin.trace)]
   }
+  static func power(_ frames: [Reading], _ skin: InstrumentTheme) -> [Track.Layer] {
+    [
+      .init(frames.map { $0.power?.sum(\.g) }, skin.secondary),
+      .init(frames.map { $0.power?.sum(\.e) }, skin.efficiency),
+      .init(frames.map { $0.power?.sum(\.p) }, skin.trace),
+    ]
+  }
+  static func powerCeiling(_ frames: [Reading]) -> Double {
+    max(2, frames.compactMap { $0.power?.measured }.max() ?? 0)
+  }
+  static func powerKeys(_ skin: InstrumentTheme) -> [LegendItem] {
+    [
+      LegendItem(CoreLevels.current.fast, skin.trace), LegendItem(CoreLevels.current.slow, skin.efficiency),
+      LegendItem("GPU", skin.secondary),
+    ]
+  }
   static func memory(_ frames: [Reading], _ skin: InstrumentTheme) -> [Track.Layer] {
     [
       .init(frames.map(\.wired), skin.secondary),

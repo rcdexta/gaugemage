@@ -1,7 +1,7 @@
 import Foundation
 
-/// Opt-in hooks that let Claude Code and Codex report run and approval events to GaugeMage.
-/// Only GaugeMage's own entries are added or removed. Other hooks are left as they are.
+/// Earlier versions could add hooks to Claude Code and Codex to track approvals. This version has
+/// no use for them, so it takes out its own entries. Other hooks are left as they are.
 enum AgentHooks {
   struct Target: Identifiable, Equatable {
     var id: String { file.path }
@@ -23,23 +23,13 @@ enum AgentHooks {
         ? [Target(agent: "Codex", file: codex.appendingPathComponent("hooks.json"))] : [])
   }
 
-  /// Exit quietly when GaugeMage is moved or deleted, so a stale hook never shows an error.
-  static func command(_ target: Target) -> String {
-    let exe = (Bundle.main.executablePath ?? "").replacingOccurrences(of: "'", with: "'\\''")
-    let agent = target.agent == "Codex" ? "codex" : "claude"
-    return "[ -x '\(exe)' ] && '\(exe)' --hook \(agent) || true " + marker
-  }
   /// A shell comment that identifies GaugeMage's entries wherever the app is installed.
   static let marker = "# GaugeMage run hook"
 
-  private static func events(_ target: Target) -> [(String, String?)] {
-    target.agent == "Codex"
-      ? ["SessionStart", "UserPromptSubmit", "PermissionRequest", "PostToolUse", "Stop"].map { ($0, nil) }
-      : [
-        ("SessionStart", nil), ("UserPromptSubmit", nil), ("PermissionRequest", nil),
-        ("PermissionDenied", nil), ("PostToolUse", nil), ("Stop", nil),
-        ("Notification", "idle_prompt|elicitation_dialog"),
-      ]
+  /// Removes every entry that an earlier version installed, and its event log.
+  static func removeLeftovers() {
+    for target in targets() where installed(target) { try? remove(target) }
+    try? FileManager.default.removeItem(at: Paths.root.appendingPathComponent("Runs"))
   }
 
   private static func isOurs(_ handler: Any) -> Bool {
@@ -64,21 +54,6 @@ enum AgentHooks {
         ((group["hooks"] as? [Any]) ?? []).contains(where: isOurs)
       }
     }
-  }
-
-  static func install(_ target: Target) throws {
-    var root = try load(target.file)
-    var hooks = strip(root["hooks"] as? [String: Any] ?? [:])
-    for (event, matcher) in events(target) {
-      var handler: [String: Any] = ["type": "command", "command": command(target)]
-      // Claude Code runs async hooks in the background, so logging never delays the agent.
-      if target.agent == "Claude Code" { handler["async"] = true }
-      var group: [String: Any] = ["hooks": [handler]]
-      if let matcher { group["matcher"] = matcher }
-      hooks[event] = ((hooks[event] as? [Any]) ?? []) + [group]
-    }
-    root["hooks"] = hooks
-    try write(root, to: target.file)
   }
 
   static func remove(_ target: Target) throws {

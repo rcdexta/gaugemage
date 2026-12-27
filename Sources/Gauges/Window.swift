@@ -3,10 +3,29 @@ import SwiftUI
 
 enum Pane {
   static let symbols = [
-    "Agents": "terminal", "CPU": "cpu", "Memory": "memorychip", "Network": "network",
+    "Power": "bolt", "Agents": "terminal", "CPU": "cpu", "Memory": "memorychip", "Network": "network",
     "Disk Space": "internaldrive",
   ]
   static func gauge(_ id: String) -> String { "gauge:" + id }
+}
+
+/// Opens the wish sheet. It looks like the field that it opens.
+private struct WishButton: View {
+  let skin: InstrumentTheme
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 6) {
+        Image(systemName: "wand.and.sparkles").foregroundStyle(skin.trace)
+        Text("Make a Wish…")
+        Spacer(minLength: 4)
+        Text("⌘N").font(.ui(.caption)).foregroundStyle(.secondary)
+      }
+      .font(.ui(size: 13)).padding(.horizontal, 9).padding(.vertical, 6).contentShape(Rectangle())
+      .background(skin.well, in: RoundedRectangle(cornerRadius: 8))
+      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(skin.trace.opacity(0.7)))
+    }.buttonStyle(.plain).help("Say what you want to see, and get a gauge for it")
+  }
 }
 
 /// The main window: a sidebar of signals, a track area on one time axis, and a sortable table.
@@ -16,7 +35,7 @@ struct MainWindow: View {
   let settings: (String?) -> Void
   @Environment(\.colorScheme) private var scheme
   @State private var query = ""
-  @State private var composing = false
+  @State private var wishing = false
   @State private var showingMinute = false
   private var skin: InstrumentTheme { InstrumentTheme(model.palette, dark: scheme == .dark) }
 
@@ -27,10 +46,25 @@ struct MainWindow: View {
       detail
     }
     .navigationTitle("GaugeMage")
-    .navigationSubtitle(bannerShown ? summary : model.finding.0)
+    .navigationSubtitle(model.stale ? summary : model.finding.0)
     .searchable(text: $query, placement: .toolbar, prompt: "Filter")
     .toolbar { toolbar }
-    .sheet(isPresented: $composing) { Composer(model: model, close: { composing = false }) }
+    .sheet(isPresented: $wishing) {
+      VStack(alignment: .leading, spacing: 12) {
+        Text("Make a Wish").font(.ui(.headline))
+        WishView(
+          model: model, skin: skin,
+          show: {
+            wishing = false
+            model.view = $0
+          },
+          float: { detach(.gauge($0), nil) })
+        HStack {
+          Spacer()
+          Button("Done") { wishing = false }.keyboardShortcut(.cancelAction)
+        }
+      }.padding(20).frame(width: 480).onDisappear { model.wish.finish() }
+    }
     .frame(minWidth: 820, minHeight: 540)
     .onChange(of: model.view) { _, _ in query = "" }
   }
@@ -45,51 +79,39 @@ struct MainWindow: View {
             Label(key, systemImage: Pane.symbols[key] ?? "gauge")
             Spacer()
             Text(sidebarValue(key)).font(.ui(.caption)).monospacedDigit()
-              .foregroundStyle(
-                key == "Agents" && waitingCount > 0 ? InstrumentTheme.waiting : .secondary)
+              .foregroundStyle(.secondary)
           }.tag(key)
         }
       }
-      Section("Gauges") {
+      Section("Spellbook") {
         ForEach(model.recipes) { gauge in
           HStack {
-            Label(gauge.recipe.title, systemImage: "waveform.path.ecg")
+            Label(gauge.recipe.title, systemImage: Symbol.known(gauge.recipe.symbol))
             Spacer()
-            Text(model.latest.map { gauge.recipe.display(gauge.recipe.value($0)) } ?? "—")
+            Text(model.needsCast(gauge) ? "Not cast" : gauge.recipe.display(model.latest.flatMap(gauge.recipe.value)))
               .font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
           }.tag(Pane.gauge(gauge.id))
             .contextMenu {
+              Button("Copy Recipe") { model.copy(gauge) }
               Button("Remove Gauge", role: .destructive) { try? model.remove(gauge.id) }
             }
         }
         if model.recipes.isEmpty {
-          Text("Add a gauge with +").font(.ui(.caption)).foregroundStyle(.secondary)
+          Text("Your wishes appear here.").font(.ui(.caption)).foregroundStyle(.secondary)
         }
       }
     }
     .listStyle(.sidebar)
+    .safeAreaInset(edge: .top) {
+      WishButton(skin: skin) { wishing = true }.padding(.horizontal, 10).padding(.bottom, 4)
+    }
     .safeAreaInset(edge: .bottom) {
       HStack {
-        Button {
-          composing = true
-        } label: {
-          Image(systemName: "plus")
-        }
-        .buttonStyle(.borderless).help("New gauge")
         Spacer()
         Text(model.stale ? "Recorder overdue" : "Recording every 2 s")
           .font(.ui(.caption)).foregroundStyle(model.stale ? InstrumentTheme.warning : .secondary)
       }.padding(.horizontal, 12).padding(.vertical, 7)
     }
-  }
-
-  /// The info bar shows urgent findings. The subtitle then summarizes the pane instead of repeating it.
-  private var bannerShown: Bool {
-    model.stale || waitingNow
-  }
-  private var waitingNow: Bool {
-    guard let r = model.latest else { return false }
-    return r.runs?.contains { $0.waitsNow(at: r.date) } == true
   }
 
   private var summary: String {
@@ -98,6 +120,7 @@ struct MainWindow: View {
     case "Agents":
       let runs = r.runs ?? []
       return "\(runs.count) agents · \(runs.filter { $0.state == "active" }.count) active"
+    case "Power": return watts(r.power.map { $0.mac ?? $0.measured }) + " whole Mac"
     case "CPU": return pct(r.cpu) + " CPU · " + pct(r.gpu) + " GPU"
     case "Memory": return bytes(r.memory) + " used · " + pressureName(r.pressure) + " pressure"
     case "Network": return "↓ " + rate(r.rx) + " · ↑ " + rate(r.tx)
@@ -109,18 +132,14 @@ struct MainWindow: View {
     }
   }
 
-  private var waitingCount: Int {
-    model.latest?.runs?.filter { $0.state == "waiting" || $0.state == "input" }.count ?? 0
-  }
-
   private func sidebarValue(_ key: String) -> String {
     guard let r = model.latest else { return "" }
     switch key {
     case "Agents":
       let runs = r.runs ?? []
-      if waitingCount > 0 { return "\(waitingCount) waiting" }
       let active = runs.filter { $0.state == "active" }.count
       return active > 0 ? "\(active) active" : "\(runs.count)"
+    case "Power": return watts(r.power.map { $0.mac ?? $0.measured })
     case "CPU": return String(format: "%.0f%%", r.cpu)
     case "Memory": return bytes(r.memory)
     case "Network": return "↓ " + rate(r.rx)
@@ -170,22 +189,17 @@ struct MainWindow: View {
     }
   }
 
-  /// Conditions that need the user now get a bar above the tracks, like an info bar in Mail.
+  /// An overdue recorder gets a bar above the tracks, like an info bar in Mail.
   @ViewBuilder private var banner: some View {
-    let finding = model.finding
-    let waiting = waitingNow
-    if model.stale || waiting {
+    if model.stale {
+      let finding = model.finding
       HStack(spacing: 8) {
-        Image(systemName: model.stale ? "clock.badge.exclamationmark" : "hand.raised.fill")
-          .foregroundStyle(model.stale ? InstrumentTheme.warning : InstrumentTheme.waiting)
+        Image(systemName: "clock.badge.exclamationmark").foregroundStyle(InstrumentTheme.warning)
         Text(finding.0).fontWeight(.semibold)
         Text(finding.1).foregroundStyle(.secondary).lineLimit(1)
         Spacer()
-        if waiting && model.view != "Agents" {
-          Button("Show Agents") { model.view = "Agents" }.controlSize(.small)
-        }
       }.font(.ui(.callout)).padding(.horizontal, 14).padding(.vertical, 7)
-        .background((model.stale ? InstrumentTheme.warning : InstrumentTheme.waiting).opacity(0.12))
+        .background(InstrumentTheme.warning.opacity(0.12))
       Divider()
     }
   }
@@ -218,15 +232,42 @@ struct MainWindow: View {
   }
 
   private func gaugeTrack(_ recipe: Recipe, _ r: Reading, height: CGFloat = 34) -> Track {
-    series(
+    let range = recipe.range(model.history)
+    if recipe.sensor == .spell, recipe.chart != "bars" {
+      return Track(
+        id: "gauge-" + recipe.title, title: recipe.title, value: recipe.display(recipe.value(r)),
+        kind: .line(model.history.map(recipe.value), range: range, color: skin.trace), height: height)
+    }
+    return series(
       "gauge-" + recipe.title, recipe.title, r, recipe.value,
-      ceiling: recipe.sensor.percent ? 100 : nil, format: recipe.display, height: height)
+      ceiling: range.upperBound, format: recipe.display, height: height)
   }
 
   private func tracks(_ r: Reading) -> [Track] {
     let frames = model.history
     var list = [Track]()
     switch model.view {
+    case "Power":
+      if frames.contains(where: { $0.power?.mac != nil }) {
+        list.append(
+          series(
+            "mac-watts", "Whole Mac", r, { $0.power?.mac }, color: skin.secondary, format: watts,
+            detail: "from the power controller"))
+      }
+      list.append(
+        Track(
+          id: "chip-watts", title: "CPU and GPU", value: watts(r.power?.measured),
+          detail: "every process", keys: Layers.powerKeys(skin),
+          kind: .stacked(Layers.power(frames, skin), ceiling: Layers.powerCeiling(frames)), height: 60))
+      list.append(
+        series(
+          "agent-watts", "Agents alone", r,
+          { f in
+            f.power.map { power in
+              let runs = Set((f.runs ?? []).map(\.pid))
+              return power.owners.reduce(0) { $0 + (runs.contains($1.pid) ? $1.watts : 0) }
+            }
+          }, format: watts, detail: "every agent's process tree"))
     case "Agents":
       list.append(
         series(
@@ -253,10 +294,7 @@ struct MainWindow: View {
           Track(
             id: run.id, title: title, value: pct(run.cpu),
             detail: run.agent + " · " + RunRow(run: run, ended: nil).status,
-            kind: .run(
-              samples.map { $0?.cpu },
-              waiting: samples.map { ["waiting", "input"].contains($0?.state ?? "") },
-              ceiling: ceiling, color: skin.trace),
+            kind: .series(samples.map { $0?.cpu }, ceiling: ceiling, color: skin.trace),
             height: 38))
       }
     case "CPU":
@@ -372,6 +410,7 @@ struct MainWindow: View {
 
   @ViewBuilder private func table(_ r: Reading) -> some View {
     switch model.view {
+    case "Power": powerFlow(r)
     case "Agents": RunTable(rows: model.runRoster.filter(matches), accent: skin.trace)
     case "Network":
       TrafficTable(
@@ -386,6 +425,26 @@ struct MainWindow: View {
     }
   }
 
+  @ViewBuilder private func powerFlow(_ r: Reading) -> some View {
+    if r.power != nil {
+      GeometryReader { geo in
+        let limit = max(4, min(PowerMeter.kept + 1, Int((geo.size.height - 44) / 36)))
+        let rows = FlowRow.rows(r, history: model.history, limit: limit)
+        let flow = PowerFlow(
+          rows: rows, reading: r, scale: FlowScale(rows, at: r.date, history: model.history), skin: skin,
+          live: model.selection == nil && !model.stale, move: model.setEfficiency)
+        VStack(alignment: .leading, spacing: 8) {
+          flow
+          FlowKey(dotValue: flow.dotValue)
+        }.padding(14)
+      }
+    } else {
+      ContentUnavailableView(
+        "No power reading", systemImage: "bolt.slash",
+        description: Text("This moment was recorded before GaugeMage measured power."))
+    }
+  }
+
   private func matches(_ text: String) -> Bool {
     query.isEmpty || text.localizedCaseInsensitiveContains(query)
   }
@@ -397,23 +456,26 @@ struct MainWindow: View {
 
   @ViewBuilder private func footer(_ r: Reading) -> some View {
     switch model.view {
+    case "Power":
+      HStack(alignment: .top, spacing: 22) {
+        Stat("Whole Mac", watts(r.power?.mac))
+        Stat("CPU and GPU", watts(r.power?.measured))
+        Stat("Rest of the Mac", watts(r.power?.rest))
+          .help("The display, memory, storage and radios, and the parts of the chip outside the CPU and GPU")
+        Stat("New processes", r.power?.started.map { String(format: "%.0f/s", $0) } ?? "—")
+          .help("Every process that started, with the ones that already ended")
+        if model.selection == nil { MoveBar(model: model, reading: r, skin: skin).frame(minWidth: 300) }
+      }
     case "Agents":
       let runs = r.runs ?? []
       HStack(alignment: .top, spacing: 22) {
         Stat("Active", "\(runs.filter { $0.state == "active" }.count)")
-        Stat("Waiting", "\(runs.filter { $0.state == "waiting" || $0.state == "input" }.count)")
         Stat("Idle", "\(runs.filter { $0.state == "idle" }.count)")
         Stat("CPU across agents", pct(runs.reduce(0) { $0 + $1.cpu }))
         Stat("Memory across agents", bytes(runs.reduce(0) { $0 + $1.resident }))
         Stat("Written by agents", bytes(runs.reduce(0) { $0 + ($1.written ?? 0) }))
         AgentFoldersStat(usage: model.folderUsage) { model.view = "Disk Space" }
         Spacer()
-        if !runs.contains(where: { $0.hooked == true }) {
-          VStack(alignment: .trailing, spacing: 3) {
-            Text("Approval state needs agent hooks.").font(.ui(.caption)).foregroundStyle(.secondary)
-            Button("Install Hooks…") { settings("Agents") }.controlSize(.small)
-          }
-        }
       }
     case "CPU":
       HStack(alignment: .top, spacing: 22) {
@@ -544,11 +606,11 @@ struct MainWindow: View {
         Label("Float", systemImage: "macwindow.badge.plus")
       }.help("Open a floating instrument")
       Button {
-        composing = true
+        wishing = true
       } label: {
-        Label("New Gauge", systemImage: "plus")
+        Label("Make a Wish", systemImage: "wand.and.sparkles")
       }
-      .help("Describe a gauge to add")
+      .keyboardShortcut("n", modifiers: .command).help("Say what you want to see, and get a gauge for it (⌘N)")
     }
   }
 
@@ -614,9 +676,7 @@ private struct RunTable: View {
         }.width(min: 76, ideal: 84)
         TableColumn("Status", value: \.rank) { row in
           Text(row.status).lineLimit(1)
-            .foregroundStyle(
-              ["waiting", "input"].contains(row.run.state) && row.ended == nil
-                ? InstrumentTheme.waiting : .secondary)
+            .foregroundStyle(.secondary)
         }.width(min: 110, ideal: 140)
         TableColumn("% CPU", value: \.cpu) { row in
           Text(row.ended == nil ? String(format: "%.1f", row.run.cpu) : "—").monospacedDigit()

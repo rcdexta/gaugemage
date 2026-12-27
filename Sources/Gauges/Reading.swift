@@ -40,11 +40,20 @@ struct Reading: Codable, Identifiable {
   /// Why per-process traffic is unavailable. nil when nettop works, and in older recordings.
   var trafficFailure: String? = nil
   var external: [String: Double]? = nil
+  /// Why a spell gave no number, by its source key.
+  var fizzled: [String: String]? = nil
   var recorderDelayDate: Date? = nil
   var recorderDelay: Double? = nil, swapOutPagesPerSecond: Double? = nil
   /// Memory pressure in percent, as Activity Monitor shows it. nil in older recordings.
   var pressurePercent: Double? = nil
   var storageWarning: String? = nil
+  /// Traffic of the unified memory in GB/s, and the percent of their time awake that the performance
+  /// cores wait for memory. nil when this chip does not report it, and in older recordings.
+  var memoryBandwidth: Double? = nil, memoryStall: Double? = nil
+  /// Memory that the GPU holds, for example for a local model.
+  var gpuMemory: Double? = nil
+  /// nil means this recording predates power measurement.
+  var power: PowerReading? = nil
   /// nil means this recording predates run tracking.
   var runs: [RunReading]? = nil
   /// History lines only: run numbers in place of runs. See RunReading.expand.
@@ -77,6 +86,13 @@ func bytes(_ value: Double?) -> String {
   return String(format: "%.0f B", value)
 }
 func rate(_ value: Double?) -> String { value.map { bytes($0) + "/s" } ?? "—" }
+/// "31 W" from 10 W up, "4.2 W" below it, and "80 mW" for a trickle.
+func watts(_ value: Double?) -> String {
+  guard let value else { return "—" }
+  if value >= 9.95 { return String(format: "%.0f W", value) }
+  if value >= 0.0995 { return String(format: "%.1f W", value) }
+  return String(format: "%.0f mW", max(0, value) * 1000)
+}
 func pct(_ value: Double?) -> String { value.map { String(format: "%.1f%%", $0) } ?? "—" }
 let timeFormat: DateFormatter = {
   let f = DateFormatter()

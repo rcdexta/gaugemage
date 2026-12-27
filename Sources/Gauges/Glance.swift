@@ -7,36 +7,71 @@ private final class GlancePanel: NSPanel {
   override func cancelOperation(_ sender: Any?) { dismiss?() }
 }
 
+/// The highlight behind the open readout. Clicks pass through it to the button.
+private final class ReadoutMarker: NSView {
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  override func draw(_ dirtyRect: NSRect) {
+    NSColor.labelColor.withAlphaComponent(0.15).setFill()
+    let radius = bounds.height / 2
+    NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+  }
+}
+
 /// The menu bar glance: a compact panel in menu material, opened from a status item.
 final class Glance: NSObject, NSWindowDelegate {
   private let model: Model
-  private let open: (String) -> Void, settings: (String?) -> Void
+  private let open: (String?) -> Void, settings: (String?) -> Void, float: (Recipe) -> Void
   private var panel: GlancePanel?
   private var monitor: Any?
-  private weak var button: NSStatusBarButton?
-  /// The clicked readout inside the button, so the panel hangs under it. nil means the whole button.
-  private var anchorRect: NSRect?
+  /// The bottom left corner of the clicked readout on its display. The panel hangs from it.
+  private var anchor = NSPoint.zero
+  private let marker = ReadoutMarker()
+  /// A press on the menu bar takes the focus, which closes the panel just before the click arrives.
+  private var closed: (key: String, date: Date)?
   private(set) var key: String?
   private var height: CGFloat = 200
 
-  init(model: Model, open: @escaping (String) -> Void, settings: @escaping (String?) -> Void) {
+  init(
+    model: Model, open: @escaping (String?) -> Void, settings: @escaping (String?) -> Void,
+    float: @escaping (Recipe) -> Void
+  ) {
     self.model = model
     self.open = open
     self.settings = settings
+    self.float = float
   }
 
   var isShown: Bool { panel?.isVisible == true }
 
-  func toggle(_ key: String, from button: NSStatusBarButton, segment: NSRect? = nil) {
-    if isShown && self.key == key { close() } else { show(key, from: button, segment: segment) }
+  /// The first click on a readout opens its panel, and the second click closes it.
+  func toggle(_ key: String, from button: NSStatusBarButton, readout: NSRect, under point: NSPoint) {
+    let open = isShown ? self.key : closed.flatMap { Date().timeIntervalSince($0.date) < 0.4 ? $0.key : nil }
+    close()
+    closed = nil
+    guard open != key else { return }
+    anchor = point
+    mark(readout, in: button)
+    show(key)
   }
 
-  func show(_ key: String, from button: NSStatusBarButton, segment: NSRect? = nil) {
+  /// Opens the wish tab, or closes it again.
+  func wish(under point: NSPoint) {
+    let open = isShown && key == GlanceView.wish
     close()
+    guard !open else { return }
+    anchor = point
+    show(GlanceView.wish)
+  }
+
+  /// Marks the open readout in the menu bar. The system highlight would cover all of them.
+  func mark(_ readout: NSRect, in button: NSStatusBarButton) {
+    marker.frame = readout.insetBy(dx: -5, dy: 0)
+    if marker.superview !== button { button.addSubview(marker) }
+  }
+  func unmark() { marker.removeFromSuperview() }
+
+  private func show(_ key: String) {
     self.key = key
-    self.button = button
-    anchorRect = segment
-    button.highlight(true)
     let panel = GlancePanel(
       contentRect: NSRect(x: 0, y: 0, width: GlanceView.width, height: height),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -65,6 +100,10 @@ final class Glance: NSObject, NSWindowDelegate {
           self?.close()
           self?.settings(pane)
         },
+        float: { [weak self] recipe in
+          self?.close()
+          self?.float(recipe)
+        },
         resized: { [weak self] h in self?.resize(h) }))
     host.translatesAutoresizingMaskIntoConstraints = false
     effect.addSubview(host)
@@ -86,7 +125,11 @@ final class Glance: NSObject, NSWindowDelegate {
   func close() {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
-    button?.highlight(false)
+    unmark()
+    if let key {
+      closed = (key, Date())
+      model.wish.finish()
+    }
     panel?.orderOut(nil)
     panel = nil
     key = nil
@@ -105,17 +148,14 @@ final class Glance: NSObject, NSWindowDelegate {
     place()
   }
 
-  /// Hang the panel from the status item, inside the screen, like a status item menu.
+  /// Hang the panel from the clicked readout, inside the screen, like a status item menu.
   private func place() {
-    guard let panel, let button, let window = button.window else { return }
-    let anchor = window.convertToScreen(button.convert(anchorRect ?? button.bounds, to: nil))
-    let screen = window.screen ?? NSScreen.main
-    let visible = screen?.visibleFrame ?? anchor
-    var x = anchor.minX
-    x = min(max(visible.minX + 6, x), visible.maxX - GlanceView.width - 6)
-    let top = anchor.minY - 1
+    guard let panel else { return }
+    let screen = NSScreen.screens.first { NSPointInRect(anchor, $0.frame) } ?? NSScreen.main
+    let visible = screen?.visibleFrame ?? NSRect(origin: anchor, size: .zero)
+    let x = min(max(visible.minX + 6, anchor.x), visible.maxX - GlanceView.width - 6)
     panel.setFrame(
-      NSRect(x: x, y: top - height, width: GlanceView.width, height: height), display: true)
+      NSRect(x: x, y: anchor.y - height, width: GlanceView.width, height: height), display: true)
   }
 
   private static func mask(radius r: CGFloat) -> NSImage {
@@ -139,11 +179,13 @@ private struct HeightKey: PreferenceKey {
 }
 
 struct GlanceView: View {
-  static let width: CGFloat = 340
+  static let width: CGFloat = 400
+  /// The key of the wish tab. It sits beside the signals.
+  static let wish = "Wish"
   @ObservedObject var model: Model
   @ObservedObject private var updater = Updater.shared
   let key: String
-  let open: (String) -> Void, settings: (String?) -> Void, resized: (CGFloat) -> Void
+  let open: (String?) -> Void, settings: (String?) -> Void, float: (Recipe) -> Void, resized: (CGFloat) -> Void
   @Environment(\.colorScheme) private var scheme
   /// The tab picked in this panel. Until then the panel shows the clicked item's own category.
   @State private var picked: String?
@@ -154,7 +196,7 @@ struct GlanceView: View {
         ? (Model.builtInSignals.contains(model.view) ? model.view : "CPU") : key)
   }
   private var gauge: SavedGauge? { model.recipes.first { $0.id == current } }
-  private var pane: String { gauge.map { Pane.gauge($0.id) } ?? current }
+  private var pane: String? { current == Self.wish ? nil : gauge.map { Pane.gauge($0.id) } ?? current }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -169,12 +211,6 @@ struct GlanceView: View {
           .font(.ui(.caption)).foregroundStyle(InstrumentTheme.warning).padding(.horizontal, 14).padding(
             .top, 10)
         }
-        // A run that waits for you is the most urgent thing, so it comes before the reading.
-        // The Runs tab lists waiting runs first already.
-        let waiting = (r.runs ?? []).filter { $0.state == "waiting" || $0.state == "input" }
-        if current != "Agents", !waiting.isEmpty {
-          waitingBanner(waiting).padding(.horizontal, 10).padding(.top, 10)
-        }
         content(r).padding(.horizontal, 14).padding(.vertical, 10)
       } else {
         Text("Waiting for the recorder…").foregroundStyle(.secondary).padding(14)
@@ -183,6 +219,9 @@ struct GlanceView: View {
       VStack(spacing: 0) {
         if let ready = updater.ready {
           MenuRow(title: "Install GaugeMage \(ready) and Restart") { updater.install(relaunch: true) }
+        }
+        if current != Self.wish, !model.pins.contains(current) {
+          MenuRow(title: "Show " + model.title(current) + " in Menu Bar") { model.pin(current, true) }
         }
         MenuRow(title: "Open GaugeMage") { open(pane) }
         MenuRow(title: "Settings…") { settings(nil) }
@@ -203,6 +242,30 @@ struct GlanceView: View {
   @ViewBuilder private func content(_ r: Reading) -> some View {
     let timeline = Timeline(frames: model.history, end: model.chipEnd)
     switch current {
+    case "Power":
+      if let power = r.power {
+        let rows = FlowRow.rows(r, history: model.history, limit: 6)
+        let flow = PowerFlow(
+          rows: rows, reading: r, scale: FlowScale(rows, at: r.date, history: model.history), skin: skin,
+          compact: true, live: !model.stale, move: model.setEfficiency)
+        VStack(alignment: .leading, spacing: 8) {
+          header(
+            "Power", watts(power.mac ?? power.measured),
+            detail: power.mac == nil
+              ? "CPU and GPU"
+              : "whole Mac · " + watts(power.measured) + " of it in the CPU and GPU")
+          flow.frame(height: CGFloat(rows.count) * 34)
+          FlowKey(dotValue: flow.dotValue)
+          Divider()
+          MoveBar(model: model, reading: r, skin: skin)
+          Divider()
+          well(.stacked(Layers.power(model.history, skin), ceiling: Layers.powerCeiling(model.history)), timeline, height: 40)
+            .accessibilityLabel("Power by kind of core, last 15 minutes")
+          span(timeline, keys: Layers.powerKeys(skin))
+        }
+      } else {
+        Text("Measuring power…").font(.ui(.callout)).foregroundStyle(.secondary)
+      }
     case "CPU":
       VStack(alignment: .leading, spacing: 8) {
         // The split folds into the header line. Thermal state shows only when it is raised.
@@ -338,6 +401,8 @@ struct GlanceView: View {
       }
     case "Agents":
       runList(r.runs ?? [], timeline)
+    case Self.wish:
+      WishView(model: model, skin: skin, show: open, float: float)
     default:
       if let gauge {
         VStack(alignment: .leading, spacing: 8) {
@@ -661,7 +726,7 @@ struct GlanceView: View {
     }
   }
 
-  /// One lane per run: its CPU, with purple spans while it waited for you.
+  /// One lane per run: its CPU.
   @ViewBuilder private func runTimeline(_ runs: [RunReading], _ timeline: Timeline) -> some View {
     let shown = Array(runs.prefix(6))
     let lanes = shown.map { run in (run, model.history.map { f in f.runs?.first { $0.id == run.id } }) }
@@ -670,13 +735,8 @@ struct GlanceView: View {
       lanes.map { run, samples in
         GraphRow(
           title: run.project, value: pct(run.cpu),
-          kind: .run(
-            samples.map { $0?.cpu },
-            waiting: samples.map { ["waiting", "input"].contains($0?.state ?? "") },
-            ceiling: ceiling, color: skin.trace),
-          tint: ["waiting", "input"].contains(run.state) ? InstrumentTheme.waiting : nil)
-      }, timeline, height: CGFloat(shown.count) * 22 + CGFloat(max(0, shown.count - 1)) * 6,
-      keys: [LegendItem("Waiting for you", InstrumentTheme.waiting)])
+          kind: .series(samples.map { $0?.cpu }, ceiling: ceiling, color: skin.trace))
+      }, timeline, height: CGFloat(shown.count) * 22 + CGFloat(max(0, shown.count - 1)) * 6)
   }
 
   /// The startup volume, which is the disk the free space figures describe.
@@ -697,6 +757,10 @@ struct GlanceView: View {
           selected: current == signal
         ) { picked = signal }
       }
+      GlanceTab(
+        title: Self.wish, value: "", widest: "", symbol: "wand.and.sparkles", tint: skin.trace,
+        selected: current == Self.wish
+      ) { picked = Self.wish }
     }
     // A track behind the row makes the tabs read as one control, like Activity Monitor's.
     .padding(2)
@@ -705,7 +769,7 @@ struct GlanceView: View {
 
   /// The widest value each tab can show, so its width holds still as the numbers change.
   private static let widestTabValue = [
-    "Agents": "99", "CPU": "100%", "Memory": "99.9 GB", "Network": "↓ 99.9 MB/s",
+    "Power": "99 W", "Agents": "99", "CPU": "100%", "Memory": "99.9 GB", "Network": "↓ 99.9 MB/s",
     "Disk Space": "99.9 GB free",
   ]
 
@@ -715,11 +779,9 @@ struct GlanceView: View {
     switch signal {
     case "Agents":
       let runs = r.runs ?? []
-      let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }
-      // The hand means approval. A run that waits only for a reply gets the reply bubble.
-      let symbol = waiting.contains { $0.state == "waiting" } ? "hand.raised.fill" : "text.bubble.fill"
-      return !waiting.isEmpty
-        ? ("\(waiting.count)", symbol, InstrumentTheme.waiting) : ("\(runs.count)", nil, nil)
+      return ("\(runs.count)", nil, nil)
+    case "Power":
+      return (watts(r.power.map { $0.mac ?? $0.measured }), nil, nil)
     case "CPU":
       return (String(format: "%.0f%%", r.cpu), nil, nil)
     case "Memory":
@@ -791,11 +853,9 @@ struct GlanceView: View {
   private func runList(_ runs: [RunReading], _ timeline: Timeline) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       let active = runs.filter { $0.state == "active" }.count
-      let waiting = runs.filter { $0.state == "waiting" || $0.state == "input" }.count
       header(
         "Agents", "\(runs.count)",
-        detail: "\(active) active" + (waiting > 0 ? " · \(waiting) waiting" : "")
-          + " · \(runs.count - active - waiting) idle · "
+        detail: "\(active) active · \(runs.count - active) idle · "
           + pct(runs.reduce(0) { $0 + $1.cpu }) + " CPU · "
           + bytes(runs.reduce(0) { $0 + $1.resident }))
       if runs.isEmpty {
@@ -819,9 +879,7 @@ struct GlanceView: View {
                   + (run.processes == 1 ? "1 process" : "\(run.processes) processes")
               ).font(.ui(.caption))
                 .lineLimit(1)
-                .foregroundStyle(
-                  run.state == "waiting" || run.state == "input"
-                    ? InstrumentTheme.waiting : .secondary)
+                .foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 0) {
@@ -834,34 +892,7 @@ struct GlanceView: View {
       if runs.count > (timelineShown ? 6 : 8) {
         Text("\(runs.count - (timelineShown ? 6 : 8)) more in the window").font(.ui(.caption)).foregroundStyle(.secondary)
       }
-      if !runs.contains(where: { $0.hooked == true }) {
-        Button("Turn on approval tracking…") { settings("Agents") }.buttonStyle(.link).font(.ui(.caption))
-      }
     }
-  }
-
-  /// The runs that wait for you, on a light purple band with Open, above every tab's reading.
-  private func waitingBanner(_ waiting: [RunReading]) -> some View {
-    let approvals = waiting.filter { $0.state == "waiting" }.count
-    let replies = waiting.count - approvals
-    let one = waiting.count == 1 ? waiting[0] : nil
-    let detail =
-      one.map { RunRow(run: $0, ended: nil).status }
-      ?? (approvals > 0 && replies > 0
-        ? "\(approvals) for approval · \(replies) for a reply"
-        : approvals > 0 ? "Waiting for your approval" : "Waiting for your reply")
-    return HStack(spacing: 8) {
-      RunGlyph(state: approvals > 0 ? "waiting" : "input", accent: skin.trace)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(one.map { $0.agent + " in " + $0.project } ?? "\(waiting.count) agents are waiting for you")
-          .fontWeight(.medium).lineLimit(1)
-        Text(detail).font(.ui(.caption)).foregroundStyle(InstrumentTheme.waiting).lineLimit(1)
-      }
-      Spacer(minLength: 4)
-      Button("Open") { open("Agents") }.controlSize(.small).help("Show the agents in the window")
-    }
-    .padding(.horizontal, 8).padding(.vertical, 7)
-    .background(InstrumentTheme.waiting.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
   }
 }
 
@@ -927,8 +958,6 @@ struct RunGlyph: View {
     // One width for every state so the names beside it line up.
     Group {
       switch state {
-      case "waiting": Image(systemName: "hand.raised.fill").foregroundStyle(InstrumentTheme.waiting)
-      case "input": Image(systemName: "text.bubble.fill").foregroundStyle(InstrumentTheme.waiting)
       case "active":
         Image(systemName: "circle.fill").imageScale(.small).foregroundStyle(accent)
       default: Image(systemName: "circle").imageScale(.small).foregroundStyle(.secondary)

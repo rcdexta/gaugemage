@@ -47,8 +47,21 @@ private func memoryPressurePercent() -> Double? {
 }
 
 final class Sampler {
-  private let clocks = gm_clocks_open()
-  deinit { gm_clocks_close(clocks) }
+  private let clocks = gm_clocks_open(), dram = gm_dram_open()
+  private let power = PowerMeter()
+  let efficiency = EfficiencyCores(file: Paths.root.appendingPathComponent("EfficiencyCores.json"))
+  /// The owner, start time and parent of each process in the latest sample.
+  private var owner = [Int32: Int32](), starts = [Int32: UInt64](), parents = [Int32: Int32]()
+
+  /// Holds or releases an owner now, from the latest sample's processes.
+  func setEfficiency(_ pid: Int32, _ on: Bool) {
+    if on { efficiency.hold(pid, start: starts[pid]) } else { efficiency.release(pid) }
+    efficiency.apply(owner: owner, starts: starts, parents: parents)
+  }
+  deinit {
+    gm_clocks_close(clocks)
+    gm_dram_close(dram)
+  }
   private var previousTicks = [UInt32](), previousTime = ProcessInfo.processInfo.systemUptime
   private var previousProcs = [Int32: (UInt64, UInt64, UInt64)]()
   private var fullNames = [Int32: (start: UInt64, name: String)]()
@@ -64,6 +77,7 @@ final class Sampler {
   func sample() -> Reading? {
     let now = ProcessInfo.processInfo.systemUptime
     let clusterMHz = gm_clocks_sample(clocks) as? [String: Double]
+    let memoryUse = gm_dram_sample(dram)
     let elapsed = now - previousTime
     previousTime = now
     var ticks = [UInt32](repeating: 0, count: 4 * 256)
@@ -145,6 +159,17 @@ final class Sampler {
     }
     let runReadings = runs.sample(tree, cores: count, network: streamed)
     for i in procs.indices { procs[i].run = runs.owner[procs[i].pid] }
+    let recovered = !starts.isEmpty
+    starts = next.mapValues { $0.0 }
+    parents = Dictionary(tree.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { first, _ in first })
+    if !recovered { efficiency.recover(starts: starts, parents: parents) }
+    power.watched = files.watched()
+    let energy = power.sample(
+      rows: raw[0..<n], tree: tree, agents: runs.owner,
+      kinds: Dictionary(runReadings.map { ($0.pid, $0.agent) }, uniquingKeysWith: { first, _ in first }),
+      held: efficiency.owners, elapsed: valid ? elapsed : 0)
+    owner = energy.owner
+    efficiency.apply(owner: owner, starts: starts, parents: parents)
     // nettop shortens names. Use the process table's name for the same pid, and its run.
     if let rows = flows?.rows {
       var names = [Int32: String]()
@@ -182,6 +207,8 @@ final class Sampler {
     let storage = try? FileManager.default.attributesOfFileSystem(forPath: "/System/Volumes/Data")
     let free = (storage?[.systemFreeSize] as? NSNumber)?.doubleValue
     let capacity = (storage?[.systemSize] as? NSNumber)?.doubleValue
+    let gpu = deviceStats("IOAccelerator", "PerformanceStatistics")
+    func tenth(_ v: Double) -> Double? { v >= 0 ? (v * 10).rounded() / 10 : nil }
     return Reading(
       date: Date(), session: session, cpu: (user + system) / all * 100, user: user / all * 100,
       system: system / all * 100, cores: cores, processes: rows, processCPU: rollup,
@@ -193,14 +220,13 @@ final class Sampler {
       sent: links.isEmpty ? nil : links.reduce(0) { $0 + Double($1.sent) },
       rx: links.combined(\.down), tx: links.combined(\.up), links: links,
       defaultDevice: defaultDevice, clusterMHz: clusterMHz,
-      traffic: flows, trafficFailure: traffic.failure(), external: files.latest(), swapOutPagesPerSecond: swapRate,
-      pressurePercent: memoryPressurePercent(),
-      runs: runReadings, diskCapacity: capacity, diskFree: free,
+      traffic: flows, trafficFailure: traffic.failure(), external: files.latest(), fizzled: files.problems(), swapOutPagesPerSecond: swapRate,
+      pressurePercent: memoryPressurePercent(), memoryBandwidth: tenth(memoryUse.bandwidth),
+      memoryStall: tenth(memoryUse.stall), gpuMemory: gpu.compactMap { $0["In use system memory"] as? Double }.max(),
+      power: energy.reading, runs: runReadings, diskCapacity: capacity, diskFree: free,
       diskRead: diskR,
       diskWrite: diskW,
-      gpu: deviceStats("IOAccelerator", "PerformanceStatistics").compactMap {
-        $0["Device Utilization %"] as? Double
-      }.max(), battery: batteryLevel())
+      gpu: gpu.compactMap { $0["Device Utilization %"] as? Double }.max(), battery: batteryLevel())
   }
 }
 
@@ -255,14 +281,14 @@ func runSampler(parent: pid_t) throws {
   var lastHour = -1
   var deadline = ProcessInfo.processInfo.systemUptime
   var pendingWake: (date: Date, delay: Double)?
-  while getppid() == parent {
+  var open = true
+  while open, getppid() == parent {
     let tick = ProcessInfo.processInfo.systemUptime
     let delay = max(0, tick - deadline)
     let wakeDate = Date()
     deadline = tick + 2
     defer {
-      let remaining = deadline - ProcessInfo.processInfo.systemUptime
-      if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+      open = waitForCommands(until: deadline) { sampler.setEfficiency($0, $1) }
     }
     if var sample = sampler.sample() {
       // After a long stall, CPU deltas need a new baseline. Keep the actual wake time.
@@ -338,5 +364,24 @@ func runSampler(parent: pid_t) throws {
       pendingWake = (wakeDate, delay)
     }
   }
+  sampler.efficiency.releaseAll()
   writer.sync {}
+}
+
+/// Waits for the next sample. Until then it runs each `hold <pid>` or `free <pid>` line from the
+/// app. Returns false when the app closed the pipe, so the recorder ends and releases every process.
+private func waitForCommands(until deadline: Double, run: (Int32, Bool) -> Void) -> Bool {
+  while true {
+    let remaining = deadline - ProcessInfo.processInfo.systemUptime
+    guard remaining > 0 else { return true }
+    var input = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+    guard poll(&input, 1, Int32((remaining * 1000).rounded(.up))) > 0 else { continue }
+    var bytes = [UInt8](repeating: 0, count: 4096)
+    let count = read(STDIN_FILENO, &bytes, bytes.count)
+    guard count > 0 else { return false }
+    for line in String(decoding: bytes.prefix(count), as: UTF8.self).split(separator: "\n") {
+      let words = line.split(separator: " ")
+      if words.count == 2, let pid = Int32(words[1]) { run(pid, words[0] == "hold") }
+    }
+  }
 }

@@ -41,7 +41,10 @@ final class SourceRulesTests: XCTestCase {
     let found = lines(
       matching: #"\.system\(size|Font\.system\(|\.font\(\.(caption2?|callout|headline|body|title[23]?|subheadline|footnote|largeTitle)\b"#,
       skip: ["Theme.swift"],
-      allow: [("Composer.swift", "design: .monospaced")])  // The recipe editor edits JSON in SF Mono.
+      allow: [
+        ("GaugeDetail.swift", "design: .monospaced"),  // The recipe editor edits JSON in SF Mono.
+        ("WishView.swift", "design: .monospaced"),  // A spell is a script.
+      ])
     XCTAssertEqual(
       found, [],
       "Set text with Font.ui from Theme.swift, so it draws in the app typeface at the system text sizes.")
@@ -50,11 +53,10 @@ final class SourceRulesTests: XCTestCase {
   func testReservedHuesStayInTheTheme() {
     let found = lines(
       matching: #"systemPurple|systemOrange|systemRed|systemPink|Color\.(purple|orange|red|pink)\b|\.foregroundStyle\(\.(purple|orange|red|pink)\)"#,
-      skip: ["Theme.swift"],
-      allow: [("App.swift", "tint: waiting.isEmpty ? nil : .systemPurple")])  // AppKit status item.
+      skip: ["Theme.swift"])
     XCTAssertEqual(
       found, [],
-      "Use InstrumentTheme.waiting, .warning and .critical. Purple means a run waits for you, orange and red mean pressure, and no series or control uses them.")
+      "Use InstrumentTheme.warning and .critical. Orange and red mean pressure, and no series or control uses them.")
   }
 
   func testColorsComeFromTheSystem() {
@@ -96,7 +98,7 @@ final class SourceRulesTests: XCTestCase {
     let found = lines(
       matching: #"\bProcess\(\)"#, skip: ["Tool.swift"],
       allow: [
-        ("Model.swift", "let proc = Process()"), ("Wishes.swift", "let proc = Process()"),  // Long-running children.
+        ("Model.swift", "let proc = Process()"), ("Wishes.swift", "private let process = Process()"),  // Long-running children.
         ("Updater.swift", "let relaunch = Process()"),  // Outlives GaugeMage to open the new copy.
       ])
     XCTAssertEqual(
@@ -115,7 +117,7 @@ final class SourceRulesTests: XCTestCase {
   func testAccentChoicesAvoidReservedHues() {
     XCTAssertTrue(
       Set(InstrumentTheme.accents).isDisjoint(with: ["Orange", "Red", "Pink", "Purple"]),
-      "Orange, red, pink and purple carry state, so they are not accent choices.")
+      "Orange, red, pink and purple are not accent choices, so no accent reads as pressure.")
     for name in InstrumentTheme.accents { XCTAssertEqual(InstrumentTheme.accent(from: name), name) }
     XCTAssertEqual(InstrumentTheme.accent(from: "Phosphor"), "Green", "Retired themes map to an accent.")
     XCTAssertEqual(InstrumentTheme.accent(from: "Cobalt"), "Teal")
@@ -135,5 +137,14 @@ final class SourceRulesTests: XCTestCase {
     let reading = try JSONDecoder().decode(Reading.self, from: Data(line.utf8))
     XCTAssertEqual(reading.processes.first?.name, "swift-frontend")
     XCTAssertNil(reading.runs, "A line without runs predates run tracking.")
+  }
+
+  func testARunThatWaitedInAnOldRecordingStillReads() throws {
+    let line = #"""
+      {"pid":42,"agent":"Claude Code","directory":"/work/api","started":786500000,"cpu":1,"resident":1000,\#
+      "processes":2,"state":"waiting","tool":"Bash","hooked":true}
+      """#
+    let run = try JSONDecoder().decode(RunReading.self, from: Data(line.utf8))
+    XCTAssertEqual(RunRow(run: run, ended: nil).status, "Idle")
   }
 }

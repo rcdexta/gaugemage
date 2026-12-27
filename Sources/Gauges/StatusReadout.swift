@@ -90,7 +90,7 @@ enum StatusReadout {
       spans.append(x...(x + part.size.width))
       x += part.size.width
     }
-    // A tinted readout, such as a waiting run, makes the whole image full color. Template
+    // A tinted readout makes the whole image full color. Template
     // readouts then draw in the menu bar's label color.
     let template = parts.allSatisfy(\.isTemplate)
     let image = NSImage(size: NSSize(width: max(1, x), height: 20), flipped: false) { _ in
@@ -111,6 +111,12 @@ enum StatusReadout {
     }
     image.isTemplate = template
     return (image, spans)
+  }
+
+  /// The readout at an offset in the combined image. A click in a gap belongs to the nearest one.
+  static func index(at x: CGFloat, in spans: [ClosedRange<CGFloat>]) -> Int {
+    func distance(_ r: ClosedRange<CGFloat>) -> CGFloat { max(r.lowerBound - x, x - r.upperBound, 0) }
+    return spans.indices.min { distance(spans[$0]) < distance(spans[$1]) } ?? 0
   }
 
   static func rate(_ value: Double?) -> String {
