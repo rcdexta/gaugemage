@@ -22,7 +22,10 @@ main() {
   version=$(plutil -extract version raw -o - "$work/update.json")
   sha=$(plutil -extract sha256 raw -o - "$work/update.json")
   say "Downloading GaugeMage $version"
-  curl -fL --progress-bar "$site/GaugeMage.dmg?v=$version" -o "$work/GaugeMage.dmg"
+  # GitHub counts the downloads of this file. The script sends nothing else.
+  dmg=https://github.com/rcdexta/gaugemage/releases/download/v$version/GaugeMage-install.dmg
+  if [ -n "${GAUGEMAGE_SITE:-}" ]; then dmg=$site/GaugeMage.dmg; fi
+  curl -fL --progress-bar "$dmg" -o "$work/GaugeMage.dmg"
   [ "$(shasum -a 256 "$work/GaugeMage.dmg" | cut -d' ' -f1)" = "$sha" ] ||
     fail "The download does not match update.json. Nothing was installed."
   mkdir "$mnt"
