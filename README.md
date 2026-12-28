@@ -24,7 +24,9 @@ You can also open the DMG and drag GaugeMage into Applications. Apple did not no
 
 GaugeMage updates itself. Once a day it reads `update.json` from gaugemage.app. If a download does not carry a valid signature from the key in `Info.plist`, GaugeMage does not install it. When GaugeMage quits, or when the Mac is idle and no GaugeMage window is open, the update installs. To stop the checks, turn off **Check for Updates Automatically** in **Settings → General**.
 
-The public repository’s `main` branch contains the Swift source. Its `gh-pages` branch serves the landing page and downloads. The source ZIP includes the Swift package, tests, and local app build script. [Source repository](https://github.com/rcdexta/gaugemage) · [Download the Mac preview](https://raw.githubusercontent.com/rcdexta/gaugemage/refs/heads/gh-pages/GaugeMage.dmg)
+GaugeMage sends no usage data. GitHub counts the downloads, and Cloudflare Web Analytics counts the visits to gaugemage.app without cookies.
+
+The public repository’s `main` branch contains the Swift source. Its `gh-pages` branch serves the landing page and downloads. The source ZIP includes the Swift package, tests, and local app build script. [Source repository](https://github.com/rcdexta/gaugemage) · [Download the .dmg](https://github.com/rcdexta/gaugemage/releases/latest/download/GaugeMage.dmg)
 
 ## Build and run
 

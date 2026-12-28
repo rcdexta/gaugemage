@@ -54,7 +54,8 @@ The script packages the current Git commit and writes the landing page, DMG, and
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in Info.plist and the version on the site, commit, and push `main` to the `pages` remote.
 2. Run `./scripts/build-site`. Mount `.build/site/GaugeMage.dmg` and check the app version.
-3. Run `./scripts/publish-site`. It publishes `.build/site` to `gh-pages` and waits until gaugemage.app serves the same DMG and `update.json`.
+3. Run `./scripts/publish-site`. It makes the GitHub release, publishes `.build/site` to `gh-pages`, and waits until gaugemage.app serves the same DMG and `update.json`.
+4. To see the number of downloads, run `./scripts/stats`.
 
 `build-site` signs the DMG with the update signing key in your login keychain and writes `update.json`. Installed copies accept an update only with a valid signature from that key, checked against `GaugeMageUpdateKey` in Info.plist. Keep a backup of the key in a password manager. To show it, run `security find-generic-password -s "GaugeMage update signing key" -w`. If you lose the key, installed copies stop updating. A new project makes its key once with `scripts/sign-update --new-key`, then puts the printed public key in Info.plist.
 

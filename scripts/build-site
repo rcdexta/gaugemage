@@ -27,7 +27,7 @@ build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist")
 git show "${revision}:site/index.html" | grep -qF "Version $version," ||
   { print -u2 "site/index.html does not show version $version."; exit 1 }
 ./scripts/sign-update "$stage/GaugeMage.dmg" "$version" "$build" \
-  "https://gaugemage.app/GaugeMage.dmg?v=$version" > "$stage/update.json"
+  "https://github.com/rcdexta/gaugemage/releases/download/v$version/GaugeMage-update.dmg" > "$stage/update.json"
 git archive --format=tar "$revision" site | tar -xf - -C "$stage"
 mv "$stage/GaugeMage.dmg" "$stage/GaugeMage-source.zip" "$stage/update.json" "$stage/site/"
 swift - "$stage/site" "$out" <<'SWIFT'

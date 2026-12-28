@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Publishes .build/site to the gh-pages branch of the pages remote, then waits until gaugemage.app serves it.
+# Makes the GitHub release of this version if there is none, publishes .build/site to the gh-pages branch of
+# the pages remote, then waits until gaugemage.app serves it.
 # Run ./scripts/build-site first. With DRY_RUN=1 it shows the change and stops before the commit.
 set -euo pipefail
 cd "${0:A:h}/.."
@@ -11,7 +12,9 @@ git merge-base --is-ancestor HEAD pages/main ||
 [[ "$(<$site/CNAME)" == "$(git show pages/gh-pages:CNAME)" ]] || { print -u2 "CNAME differs from the live branch."; exit 1 }
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
 work=$(mktemp -d)
-trap 'git worktree remove --force "$work"' EXIT
+files=$(mktemp -d)
+trap 'git worktree remove --force "$work"; rm -rf "$files"' EXIT
+expected=$(shasum -a 256 $site/GaugeMage.dmg | cut -d' ' -f1)
 git worktree add -q --detach "$work" pages/gh-pages
 # The live branch keeps its .nojekyll file.
 rsync -a --delete --exclude .git --exclude .nojekyll "$site/" "$work/"
@@ -19,9 +22,18 @@ git -C "$work" add -A
 git -C "$work" status --short
 if git -C "$work" diff --cached --quiet; then print "The live site already matches .build/site."; exit 0; fi
 if [[ -n ${DRY_RUN:-} ]]; then print "Dry run: nothing committed."; exit 0; fi
+# The install command, the .dmg link and the in-app updates each get their own copy, so that GitHub counts
+# them apart. ./scripts/stats shows the counts. The release comes first, because update.json names it.
+repo=rcdexta/gaugemage
+if ! gh release view "v$version" -R $repo > /dev/null 2>&1; then
+  for name in GaugeMage GaugeMage-install GaugeMage-update; do cp $site/GaugeMage.dmg "$files/$name.dmg"; done
+  gh release create "v$version" -R $repo --target "$(git rev-parse HEAD)" --title "GaugeMage $version" \
+    --notes "Install with \`curl -fsSL https://gaugemage.app/install | sh\`. The three files are the same disk image." "$files"/*.dmg
+fi
+[[ "$(gh api "repos/$repo/releases/tags/v$version" --jq '[.assets[].digest] | unique | join(" ")')" == "sha256:$expected" ]] ||
+  { print -u2 "The GitHub release v$version has another DMG than .build/site."; exit 1 }
 git -C "$work" commit -q -m "Publish GaugeMage $version and the updated site"
 git -C "$work" push -q pages HEAD:gh-pages
-expected=$(shasum -a 256 $site/GaugeMage.dmg | cut -d' ' -f1)
 for i in {1..30}; do
   served=$(curl -fsSL --max-time 60 "https://gaugemage.app/GaugeMage.dmg?v=$(date +%s)" | shasum -a 256 | cut -d' ' -f1) || true
   feed=$(curl -fsSL --max-time 60 "https://gaugemage.app/update.json?v=$(date +%s)") || true

@@ -1,0 +1,9 @@
+#!/bin/zsh
+# Shows how often each GaugeMage version was downloaded. GitHub counts the files of a release.
+set -euo pipefail
+{
+  print "VERSION\tINSTALL COMMAND\t.DMG LINK\tIN-APP UPDATES"
+  gh api --paginate repos/rcdexta/gaugemage/releases --jq '.[]
+    | (.assets | map({(.name): .download_count}) | add) as $n
+    | [.tag_name, $n["GaugeMage-install.dmg"], $n["GaugeMage.dmg"], $n["GaugeMage-update.dmg"]] | map(. // 0) | @tsv'
+} | column -t -s $'\t'
