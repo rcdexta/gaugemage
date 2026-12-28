@@ -33,7 +33,7 @@ The test suite runs offline by default. The live provider test is opt-in through
 | Gauges | Add an idea to one pane, switch panes, relaunch, move it, then remove it. Check that an old recipe without a pane still opens from the sidebar. |
 | Presentation | Check light and dark appearance, each accent color, tabular values, and keyboard interaction. In a debug build, `GAUGEMAGE_SNAPSHOT=<folder>` renders every pane, a scrubbed CPU pane, the glance panels, and the settings to PNG files without showing a window. Add `GAUGEMAGE_SNAPSHOT_DARK=1` for dark appearance. |
 | Updates | Run an older test build with `GAUGEMAGE_UPDATE_FEED` set to a local `update.json` signed with a test key. Make sure that it installs the new version when it quits, that a debug build with `GAUGEMAGE_UPDATE_IDLE=0` restarts into the new version, and that it refuses a download signed with another key. |
-| Website | Move the pointer over the 80.7 hours, open the script, copy the install command, choose each CPU graph, press **Move to Efficiency** and **Move Back**, and scrub the history. Do this at desktop and phone width, and once with Reduce Motion on. |
+| Website | Click each item in the menu bar, open every tab and graph style of its panel, make a wish there, and show it in the menu bar. Move the pointer over the 80.7 hours, open the script, copy the install command, choose each CPU graph, press **Move to Efficiency** and **Move Back**, and scrub the history. Do this at desktop and phone width, and once with Reduce Motion on. |
 
 ## Package a local preview
 

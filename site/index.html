@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#14241C">
+<meta name="theme-color" content="#0D1913">
 <title>GaugeMage: the Hacker's Mac System Monitor</title>
 <meta name="description" content="A Mac system monitor that grants wishes. Say what you want to see, and your own Claude Code or Codex builds the gauge. CPU, power, network, disk and 15 minutes of time travel. Free and open source.">
 <link rel="canonical" href="https://gaugemage.app/">
@@ -22,6 +22,13 @@
 <script src="page.js" defer></script>
 </head>
 <body>
+<!-- The menu bar of the Mac, simulated. page.js fills it, and each item opens the GaugeMage panel under it. -->
+<div class="menubar" id="menubar">
+  <span id="hint">Open a gauge <span aria-hidden="true">→</span></span>
+  <div id="pins" role="group" aria-label="GaugeMage in the menu bar, simulated"></div>
+  <span class="wide" id="clock" aria-hidden="true"></span>
+  <div class="panel glance" id="glance" role="dialog" aria-label="GaugeMage, simulated" hidden></div>
+</div>
 <div class="hero" id="top">
   <header class="wrap top">
     <a class="brand" href="#top"><img src="media/gauge.png" alt="" width="34" height="34">GaugeMage</a>
@@ -85,7 +92,7 @@ EOF</pre>
     </div>
     <div class="panel">
       <div class="tabs"><div>
-        <span>Power<b data-v="macW">31 W</b></span><span>Agents<b>4</b></span><span class="on">CPU<b data-v="cpu0">18%</b></span><span>Memory<b>58.2 GB</b></span><span>Network<b data-v="down">↓ 60.0 KB/s</b></span><span>Disk<b>61.6 GB</b></span>
+        <span>Power<b data-v="macW">31 W</b></span><span>Agents<b>4</b></span><span class="on">CPU<b data-v="cpu0">18%</b></span><span>Memory<b>58.2 GB</b></span><span>Network<b data-v="down">↓ 60.0 KB/s</b></span><span>Disk<b>61.6 GB free</b></span>
         <span>Wish<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#5A93FF" stroke-width="2" stroke-linecap="round"><path d="M10 10L20.5 20.5M8.2 8.2l1.8 1.8M5 2.5v3M3.5 4h3M14 3v3M12.5 4.5h3M4 12v3M2.5 13.5h3"/></svg></span>
       </div></div>
       <div class="in">
@@ -111,7 +118,7 @@ EOF</pre>
     </div>
     <div class="sums">
       <div>Whole Mac<b data-v="macW">31 W</b></div><div>CPU and GPU<b data-v="chipW">23 W</b></div><div>Rest of the Mac<b>8.2 W</b></div>
-      <div class="move"><span role="status"><b data-v="moveT">render uses 10 W</b><span data-v="moveD">on the performance cores</span></span><button class="pill" type="button" id="move">Move to Efficiency</button></div>
+      <div class="move"><span role="status"><b data-v="moveT">render uses 10 W</b><span data-v="moveD">on the performance cores</span></span><button class="pill" type="button" id="move" data-v="moveB">Move to Efficiency</button></div>
     </div>
     <p class="note">Demo data. Ribbon width shows watts.</p>
   </section>

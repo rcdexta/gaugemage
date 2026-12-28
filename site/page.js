@@ -9,7 +9,7 @@
   // As in Reading.swift.
   const watts = (w) => (w < 0.0995 ? Math.round(w * 1000) + " mW" : w < 9.95 ? w.toFixed(1) + " W" : Math.round(w) + " W");
   const bytes = (v) => { for (const [f, u] of [[1e9, "GB"], [1e6, "MB"], [1e3, "KB"]]) if (v >= f) return (v / f).toFixed(v / f >= 100 ? 0 : 1) + " " + u; return v.toFixed(0) + " B"; };
-  const set = (key, text) => { for (const el of $$(`[data-v="${key}"]`)) if (el.textContent !== text) el.textContent = text; };
+  const VALUES = {}, set = (key, text) => { VALUES[key] = text; for (const el of $$(`[data-v="${key}"]`)) if (el.textContent !== text) el.textContent = text; };
   const el = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.firstElementChild; };
   const path = (d, attrs = {}) => { const p = document.createElementNS(SVG, "path"); p.setAttribute("d", d); for (const [k, v] of Object.entries(attrs)) p.setAttribute(k, v); return p; };
   const line = (a) => "M" + a.map((v, j) => j + " " + (97 - v * 92).toFixed(1)).join(" L");
@@ -118,7 +118,7 @@
   };
   const KEYS = [[["Idle", HEAT[0]], ["Light", HEAT[1]], ["Moderate", HEAT[2]], ["Busy", HEAT[3]]], [["Each core 0–100%"]], [], [["User", "#5A93FF"], ["System", "#3C5890"]]];
   const SHARES = [0.24, 0.1, 0.085, 0.04, 0.026], shareCells = $$("#apps .app > :last-child");
-  let style = 0, beat = 0;
+  let style = 0, beat = 0, cpu = null;
   function renderCPU() {
     const L = range(16).map((c) => range(M).map((j) => load(c, beat + j))), mean = (a, b) => range(M).map((j) => { let s = 0; for (let c = a; c < b; c++) s += L[c][j]; return s / (b - a); });
     const tot = mean(0, 16), cl = BANKS.map(([a, b]) => mean(a, b)), last = M - 1, whole = Math.round(tot[last] * 1000) / 10, sys = Math.round(whole * 4.5) / 10;
@@ -127,6 +127,9 @@
     cl.forEach((a, g) => set("c" + g, pct0(a[last]) + " · " + hz(a[last], g)));
     set("hot", `${KINDS[bank(core)]} · ${two(core)} · ${pct0(top)}`);
     [...shares, whole - shares.reduce((a, b) => a + b, 0)].forEach((v, i) => (shareCells[i].textContent = v.toFixed(1) + "%"));
+    [...shares, whole - shares.reduce((a, b) => a + b, 0)].forEach((v, i) => set("s" + i, v.toFixed(1) + "%"));
+    set("agents", `4 active · 0 idle · ${(shares[0] + shares[4] + 0.4).toFixed(1)}% CPU · 4.8 GB`);
+    cpu = { L, tot, cl };
     $("#graph").innerHTML = GRAPHS[style](L, tot, cl);
   }
   const styles = $$("#styles button");
@@ -142,44 +145,52 @@
   // ── Power: watts per row on the performance cores, the efficiency cores and the GPU
   const ROWS = [["render", "1 process", 10, 0, 0], ["api", "Claude Code · 31 processes", 4.6, 0.3, 0], ["website", "Codex · 12 processes", 1.5, 0.2, 0], ["Google Chrome", "38 processes", 0.9, 0.4, 0.9], ["Short commands", "Claude Code · 36 started/s", 1.1, 0.1, 0], ["WindowServer", "macOS", 0.4, 0.1, 0.7], ["docs", "Claude Code · 11 processes", 0.3, 0.1, 0], ["Everything else", "772 processes", 0.5, 0.5, 0.1]];
   const ROW_H = [108, 70, 59, 59, 59, 59, 59, 59], BLOCKS = [["Performance", 0, 262, 12, 6, "#2F6BF2"], ["Efficiency", 276, 128, 4, 4, "#3B9A36"], ["GPU", 418, 114, 1, 1, "#7E8A83"]];
-  const jobs = ROWS.map((r, i) => { const row = el(`<div class="job" style="height:${ROW_H[i]}px"><span><b>${r[0]}</b><span class="mid">${r[1]}</span></span><b></b></div>`); $("#jobs").append(row); return row.lastElementChild; });
-  const chips = BLOCKS.map(([name, , h, n, cols]) => { const box = el(`<div style="height:${h}px"><div class="between"><span>${name}</span><b></b></div><div class="cells" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${"<i></i>".repeat(n)}</div></div>`); $("#chips").append(box); return { w: $("b", box), cells: $$("i", box) }; });
-  const flow = $("#flow"), move = $("#move");
-  let moved = false, k = 0, moving = 0;
-  function renderPower() {
-    const rows = ROWS.map((r, i) => (i ? r : [r[0], r[1], 10 * (1 - k), 0.2 * k, 0])), sum = [2, 3, 4].map((c) => rows.reduce((s, r) => s + r[c], 0)), chip = sum[0] + sum[1] + sum[2];
-    const wide = (v) => (v < 0.0005 ? 0 : Math.max(1.6, v * 9.2)), f = (n) => n.toFixed(1), ribbons = [], dots = [];
-    const arrive = BLOCKS.map(([, y, h], i) => y + h / 2 - rows.reduce((s, r) => s + wide(r[i + 2]), 0) / 2);
-    let top = 0;
-    rows.forEach((r, i) => {
-      const w = [2, 3, 4].map((c) => wide(r[c]));
-      let y = top + ROW_H[i] / 2 - (w[0] + w[1] + w[2]) / 2;
-      top += ROW_H[i];
-      jobs[i].textContent = watts(r[2] + r[3] + r[4]);
-      w.forEach((h, c) => {
-        if (!h) return;
-        const a = y, b = arrive[c], n = h > 60 ? 4 : h > 25 ? 2 : h > 5 ? 1 : 0;
-        ribbons.push(path(`M0 ${f(a)} C45 ${f(a)} 55 ${f(b)} 100 ${f(b)} L100 ${f(b + h)} C55 ${f(b + h)} 45 ${f(a + h)} 0 ${f(a + h)} Z`, { fill: BLOCKS[c][5], "fill-opacity": ".82" }));
-        range(n).forEach((q) => { const o = h * (q + 0.5) / n; dots.push(path(`M${-((q * 5) % 7)} ${f(a + o)} C45 ${f(a + o)} 55 ${f(b + o)} 100 ${f(b + o)}`, { class: "dots", fill: "none", stroke: "#FFFFFF", "stroke-width": 3, "stroke-linecap": "round", "stroke-dasharray": "0 44", "vector-effect": "non-scaling-stroke" })); });
-        y += h; arrive[c] += h;
+  // Returns the function that draws the rows, the ribbons and the cores of one flow.
+  const makeFlow = (names, flow, cores, blocks, heights, scale, detail) => {
+    const jobs = heights.map((h) => { const row = el(`<div class="job" style="height:${h}px"><span><b></b><span class="${detail}"></span></span><b></b></div>`); names.append(row); return [$("b", row), $("span span", row), row.lastElementChild]; });
+    const chips = blocks.map(([name, , h, n, cols]) => { const box = el(`<div style="height:${h}px"><div class="between"><span>${name}</span><b></b></div><div class="cells" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${"<i></i>".repeat(n)}</div></div>`); cores.append(box); return { w: $("b", box), cells: $$("i", box) }; });
+    return (rows) => {
+      const sum = [2, 3, 4].map((c) => rows.reduce((s, r) => s + r[c], 0));
+      const wide = (v) => (v < 0.0005 ? 0 : Math.max(scale > 5 ? 1.6 : 1, v * scale)), f = (n) => n.toFixed(1), ribbons = [], dots = [];
+      const arrive = blocks.map(([, y, h], i) => y + h / 2 - rows.reduce((s, r) => s + wide(r[i + 2]), 0) / 2);
+      let top = 0;
+      rows.forEach((r, i) => {
+        const w = [2, 3, 4].map((c) => wide(r[c]));
+        let y = top + heights[i] / 2 - (w[0] + w[1] + w[2]) / 2;
+        top += heights[i];
+        [r[0], r[1], watts(r[2] + r[3] + r[4])].forEach((t, c) => { if (jobs[i][c].textContent !== t) jobs[i][c].textContent = t; });
+        w.forEach((h, c) => {
+          if (!h) return;
+          const a = y, b = arrive[c], n = h > 60 ? 4 : h > 25 ? 2 : h > 5 ? 1 : 0;
+          ribbons.push(path(`M0 ${f(a)} C45 ${f(a)} 55 ${f(b)} 100 ${f(b)} L100 ${f(b + h)} C55 ${f(b + h)} 45 ${f(a + h)} 0 ${f(a + h)} Z`, { fill: blocks[c][5], "fill-opacity": ".82" }));
+          range(n).forEach((q) => { const o = h * (q + 0.5) / n; dots.push(path(`M${-((q * 5) % 7)} ${f(a + o)} C45 ${f(a + o)} 55 ${f(b + o)} 100 ${f(b + o)}`, { class: "dots", fill: "none", stroke: "#FFFFFF", "stroke-width": 3, "stroke-linecap": "round", "stroke-dasharray": "0 44", "vector-effect": "non-scaling-stroke" })); });
+          y += h; arrive[c] += h;
+        });
       });
-    });
-    flow.replaceChildren(...ribbons, ...dots);
-    chips.forEach(({ w, cells }, c) => {
-      w.textContent = watts(sum[c]);
-      const n = cells.length;
-      cells.forEach((x, i) => { x.style.background = BLOCKS[c][5]; x.style.opacity = c === 2 ? 0.3 : 0.16 + 0.84 * clamp((c ? 0.25 + sum[1] / 4 : sum[0] / 17) * (1.35 - 0.9 * ((i * 5) % n) / n)); });
-    });
+      flow.replaceChildren(...ribbons, ...dots);
+      chips.forEach(({ w, cells }, c) => {
+        w.textContent = watts(sum[c]);
+        const n = cells.length;
+        cells.forEach((x, i) => { x.style.background = blocks[c][5]; x.style.opacity = c === 2 ? 0.3 : 0.16 + 0.84 * clamp((c ? 0.25 + sum[1] / 4 : sum[0] / 17) * (1.35 - 0.9 * ((i * 5) % n) / n)); });
+      });
+    };
+  };
+  const flow = $("#flow"), move = $("#move"), paintPage = makeFlow($("#jobs"), flow, $("#chips"), BLOCKS, ROW_H, 9.2, "mid");
+  let moved = false, k = 0, moving = 0;
+  const powerRows = () => ROWS.map((r, i) => (i ? r : [r[0], r[1], 10 * (1 - k), 0.2 * k, 0]));
+  function renderPower() {
+    const rows = powerRows(), chip = rows.reduce((s, r) => s + r[2] + r[3] + r[4], 0);
     set("macW", watts(chip + 8.2)); set("chipW", watts(chip));
+    paintPage(rows);
   }
   move.addEventListener("click", () => {
     moved = !moved;
     const from = k, to = moved ? 1 : 0, t0 = performance.now();
-    move.textContent = moved ? "Move Back" : "Move to Efficiency";
+    set("moveB", moved ? "Move Back" : "Move to Efficiency");
     set("moveT", moved ? "render is on the efficiency cores" : "render uses 10 W");
     set("moveD", moved ? "10 W → 0.2 W · works at 20% of its earlier speed" : "on the performance cores");
     cancelAnimationFrame(moving);
-    const step = (now) => { const p = calm.matches ? 1 : clamp((now - t0) / 800); k = from + (to - from) * p * p * (3 - 2 * p); renderPower(); if (p < 1) moving = requestAnimationFrame(step); };
+    const step = (now) => { const p = calm.matches ? 1 : clamp((now - t0) / 800); k = from + (to - from) * p * p * (3 - 2 * p); renderPower(); renderGlance(); if (p < 1) moving = requestAnimationFrame(step); };
     step(t0);
   });
   new IntersectionObserver(([e]) => flow.classList.toggle("off", !e.isIntersecting)).observe(flow);
@@ -241,17 +252,213 @@
 
   // ── The live demo values. One step is one sample of 2 seconds.
   const [netD, netU] = $$("#net path"), burst = (q, period, sharp) => Math.pow(Math.max(0, Math.sin(q / period)), sharp);
+  const dn = (q) => 0.01 + 0.99 * Math.min(1, burst(q, 21.7, 60) + 0.28 * burst(q, 9.1, 30) * (0.7 + noise(1, q)) + 0.06 * burst(q, 3.3, 8)), un = (q) => 0.015 + 0.985 * Math.min(1, burst(q + 10, 26.1, 60) + 0.3 * burst(q, 11.3, 24) * (0.7 + noise(2, q)) + 0.08 * burst(q, 4.1, 8));
+  const half = (fn, dir) => "M0 50 " + range(M).map((j) => `L${j} ${(50 + dir * fn((((beat + j) % M) + M) % M) * 46).toFixed(1)}`).join(" ") + ` L${M - 1} 50 Z`;
   function renderLive() {
     const down = 60e3 + 40e3 * Math.abs(Math.sin(beat * 0.7)), up = 14e3 + 9e3 * Math.abs(Math.sin(beat * 0.5 + 1));
     set("down", "↓ " + bytes(down) + "/s"); set("up", "↑ " + bytes(up) + "/s"); set("ethDown", bytes(down - 2e3) + "/s"); set("ethUp", bytes(up - 200) + "/s");
     set("reads", (11 + 6 * Math.sin(beat * 0.8)).toFixed(1) + " MB/s"); set("writes", (1.6 + 0.9 * Math.sin(beat * 0.55 + 1)).toFixed(1) + " MB/s");
     set("gpu", pct1(0.188 + 0.02 * Math.sin(beat * 0.6)));
-    const dn = (q) => 0.01 + 0.99 * Math.min(1, burst(q, 21.7, 60) + 0.28 * burst(q, 9.1, 30) * (0.7 + noise(1, q)) + 0.06 * burst(q, 3.3, 8)), un = (q) => 0.015 + 0.985 * Math.min(1, burst(q + 10, 26.1, 60) + 0.3 * burst(q, 11.3, 24) * (0.7 + noise(2, q)) + 0.08 * burst(q, 4.1, 8));
-    const half = (fn, dir) => "M0 50 " + range(M).map((j) => `L${j} ${(50 + dir * fn((((beat + j) % M) + M) % M) * 46).toFixed(1)}`).join(" ") + ` L${M - 1} 50 Z`;
     netD.setAttribute("d", half(dn, -1)); netU.setAttribute("d", half(un, 1));
     renderCPU();
+    renderGlance();
   }
 
+  // ── The menu bar of the Mac, and the panel that hangs from it. Views, labels and graph styles follow Glance.swift.
+  const bar = $("#menubar"), pinned = $("#pins"), glance = $("#glance"), GRAY = "#98989D", BLUE = "#5A93FF", GREEN = "#62C554";
+  const icon = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const ICONS = {
+    wand: icon('<path d="M10 10L20.5 20.5M8.2 8.2l1.8 1.8M5 2.5v3M3.5 4h3M14 3v3M12.5 4.5h3M4 12v3M2.5 13.5h3"/>'), bolt: icon('<path fill="currentColor" d="M13.5 2.5L5 13.5h6L10 21.5l8.5-11h-6z"/>'),
+    chip: icon('<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'), memory: icon('<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 17v3M11 17v3M15 17v3M19 17v3M7 10v4M11 10v4M15 10v4"/>'),
+    terminal: icon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>'), disk: icon('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l3-8h8l3 8M7 16.5h.01"/>'), glass: icon('<path d="M6 3h12M6 21h12M7.5 3c0 5 4.5 6 4.500 9s-4.500 4-4.500 9M16.500 3c0 5-4.500 6-4.500 9s4.500 4 4.500 9"/>'),
+    leaf: icon('<path d="M4 5c7-2.500 16 0 15 9-4.500 6-15 4-15-9zM9 9.500c4 1.500 8 5 11.500 10.500"/>'),
+  };
+  // Gauges from wishes, with the real values of the chip section. The battery trace is the inverse of 5 minutes of agent watts.
+  const WATTS = TRACES.agentW, HOURS5 = WATTS.map((_, i) => { const a = WATTS.slice(Math.max(0, i - 29), i + 1); return 1 / (6 + a.reduce((s, x) => s + x, 0) / a.length); }), tallest = Math.max(...HOURS5);
+  const GAUGES = {
+    battery: ["Agent-only battery life", "80.7 h", "A full battery divided by the watts of your agents", "wand", HOURS5.map((x) => (x / tallest) * 90)],
+    ept: ["Energy per token", "8.9 mJ", "Energy that your agents use on this Mac for each token", "bolt", TRACES.ept],
+    agentW: ["Agent power", "1.5 W", "Power of all agents, with all that they started", "bolt", TRACES.agentW, "Watts that my agents burn"],
+    stall: ["Memory stall", "18%", "Part of their time awake that the performance cores wait for memory", "glass", TRACES.stall, "Time that the performance cores wait for memory"],
+    nj: ["Energy per instruction", "0.32 nJ", "CPU energy per instruction of all agents, in nanojoules", "bolt", TRACES.nj, "Energy per instruction of my agents"],
+    bw: ["Memory bandwidth", "≈ 18 GB/s", "Traffic of the unified memory, as an estimate", "memory", TRACES.bw, "Unified memory bandwidth"],
+    pshare: ["Agents on P cores", "94%", "Part of the agents' instructions that ran on the performance cores", "chip", TRACES.pshare, "Agent work on the performance cores"],
+    gpumem: ["GPU memory", "4.8 GB", "Unified memory that the GPU holds", "memory", TRACES.gpumem, "Memory that the GPU holds"],
+    procs: ["New processes", "58/s", "Processes that start on the whole Mac", "terminal", TRACES.procs, "New processes per second"],
+  };
+  const DREAMS = ["Agent watts for each watt of Google Chrome", "Percent of my weekly Codex limit that is used"];
+  const safe = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const real = (key, h) => { const a = GAUGES[key][4], s = a.findIndex((x) => x !== null), pts = a.slice(s).map((x, i) => s + i + " " + (95 - x * 0.9).toFixed(1)).join(" L"); return `<svg viewBox="0 0 59 100" preserveAspectRatio="none" style="height:${h}px" aria-hidden="true"><path d="M${s} 100 L${pts} L59 100 Z" fill="${BLUE}" fill-opacity=".3"/><path d="M${pts}" fill="none" stroke="${BLUE}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`; };
+
+  // Building blocks of a view
+  const title = (t, value, sub, live = true) => `<div class="between"><h3>${t}</h3><b class="total">${value}</b></div><div class="between sub"><span>${sub}</span>${live ? '<span class="live">Live</span>' : ""}</div>`;
+  const v = (key) => `<span data-v="${key}"></span>`, stats = (list) => `<div class="stats">${list.map(([t, x]) => `<span>${t}<b>${x}</b></span>`).join("")}</div>`;
+  const rows = (list) => list.map(([a, b, small]) => `<div class="app"><span>${a}${small ? ` <small>${small}</small>` : ""}</span><span>${b}</span></div>`).join("");
+  const pairs = (head, list, last) => `<table class="pairs"><thead><tr><th scope="col">${head[0]}</th>${head.slice(1).map((t) => `<th scope="col">${t}</th>`).join("")}</tr></thead><tbody>${list.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>${last || ""}`;
+  const lanes = (list, h) => list.map(([t, x, inner]) => `<div class="lane"><span>${t}</span><b>${x}</b>${svg(M - 1, h, inner)}</div>`).join("");
+  const wave = (f) => range(M).map((j) => clamp(f((((beat + j) % M) + M) % M)));
+  const tinted = (a, color) => trace(a).replaceAll(BLUE, color);
+  function stack(layers, h, label) {
+    let base = range(M).map(() => 0);
+    const y = (x) => (100 - x * 96).toFixed(1);
+    return svg(M - 1, h, layers.map(([a, color, alpha = 0.85]) => {
+      const top = a.map((x, j) => base[j] + x), d = "M" + top.map((x, j) => j + " " + y(x)).join(" L") + " L" + base.map((x, j) => j + " " + y(x)).reverse().join(" L") + " Z";
+      base = top;
+      return `<path d="${d}" fill="${color}" fill-opacity="${alpha}"/>`;
+    }).join(""), label);
+  }
+  const mirror = (a, b, h, top, bottom) => `<div class="scaled">${svg(M - 1, h, `<path d="${half(a, -1)}" fill="${BLUE}"/><path d="${half(b, 1)}" fill="${GRAY}"/>`)}<span>${top}</span><span>${bottom}</span></div>`;
+  const reads = (q) => 0.03 + 0.9 * burst(q, 13.7, 40) + 0.25 * burst(q + 4, 5.3, 20) * (0.7 + noise(3, q)), writes = (q) => 0.03 + 0.8 * burst(q + 20, 17.3, 40) + 0.3 * burst(q, 7.9, 20) * (0.7 + noise(4, q));
+  const updown = [["Download", BLUE], ["Upload", GRAY]], FOLDERS = [["Library", 64.2, 1], ["Movies", 41, 0.8], [".codex", 23.5, 0.64], [".claude", 18.9, 0.5], ["Downloads", 12.6, 0.36]];
+  const AGENTS = [["api", "Claude Code", "31 processes", "s0", "2.9 GB"], ["website", "Codex", "12 processes", "s4", "618 MB"], ["docs", "Claude Code", "11 processes", "0.3%", "632 MB"], ["billing", "Claude Code", "3 processes", "0.1%", "639 MB"]];
+  const share = (x) => (x[0] === "s" ? v(x) : x);
+
+  // Each view: its graph styles, the height that all of them share, the graph, its keys, and what is around it
+  const VIEWS = {
+    Power: {
+      styles: [], h: 40, top: () => title("Power", v("macW"), `whole Mac · ${v("chipW")} of it in the CPU and GPU`) + '<div class="mini"><div></div><svg viewBox="0 0 100 228" preserveAspectRatio="none" aria-hidden="true"></svg><div class="chips"></div></div><p class="hush">Ribbon width shows watts</p>' +
+        `<div class="moves">${ICONS.leaf}<span><b data-v="moveT"></b><span data-v="moveD"></span></span><button type="button" data-do="move" data-v="moveB"></button></div>`,
+      graph: () => stack([[wave((q) => 0.03 + 0.01 * noise(7, q)), GRAY], [cpu.cl[0].map((x) => 0.02 + x * 0.06), GREEN], [cpu.tot.map((x) => 0.06 + x * 0.8), BLUE]], 40), keys: () => [["Performance", BLUE], ["Efficiency", GREEN], ["GPU", GRAY]], rest: () => "",
+    },
+    Agents: {
+      styles: ["List", "Timeline"], h: 176, top: () => title("Agents", "4", v("agents")),
+      graph: (s) => s ? lanes(AGENTS.map(([name, , , x], i) => [name, share(x), trace(i ? wave((q) => 0.05 + 0.7 * burst(q + i * 40, 9 + i * 4, 30) * (0.7 + noise(i, q))) : cpu.tot.map((x) => x * 0.9))]), 32)
+        : AGENTS.map(([name, agent, n, x, held]) => `<div class="agent"><i></i><span>${name}<small>${agent} · Active · ${n}</small></span><span>${share(x)}<small>${held}</small></span></div>`).join(""),
+      keys: (s) => (s ? [] : null), rest: () => "",
+    },
+    CPU: {
+      styles: styles.map((b) => b.innerHTML), h: 172, top: () => title("CPU", v("cpu"), v("split")), graph: (s) => GRAPHS[s](cpu.L, cpu.tot, cpu.cl), keys: (s) => KEYS[s], from: (s) => (s === 1 ? "−60 s" : "−14 min"),
+      rest: () => stats(KINDS.map((t, g) => [t, v("c" + g)])) + stats([["Busiest core", v("hot")], ["GPU", v("gpu")]]) + "<h4>Apps and agents, share of the whole Mac</h4>" + rows([["Claude Code", v("s0"), "api"], ["Safari", v("s1")], ["Google Chrome", v("s2"), "6 processes"], ["iTerm2", v("s3")], ["Codex", v("s4"), "website"], ["Others, system and short-lived", v("s5")]]),
+    },
+    Memory: {
+      styles: ["Used", "Pressure", "Composition", "Swap"], h: 64, top: () => title("Memory", "58.2 GB", "used of 68.7 GB"),
+      graph: (s) => { const drift = (q) => 0.004 * Math.sin(q / 23) + 0.004 * noise(5, q); return [
+        () => svg(M - 1, 64, trace(wave((q) => 0.847 + drift(q)))), () => svg(M - 1, 64, trace(wave((q) => 0.38 + 4 * drift(q)))),
+        () => stack([[wave((q) => 0.137 + drift(q) / 2), GRAY], [wave((q) => 0.416 + drift(q)), BLUE], [wave(() => 0.294), BLUE, 0.45]], 64), () => lanes([["Swap used", "2.1 GB", trace(wave(() => 0.9))], ["Swap-outs", "0/s", tinted(wave(() => 0), GRAY)]], 29)][s](); },
+      keys: (s) => [[], [["Normal", BLUE], ["Warning", "#F0A33C"], ["Critical", "#EB5545"]], [["Active", BLUE], ["Wired", GRAY], ["Compressed", "#3C5890"]], []][s],
+      rest: () => stats([["Pressure", "Normal · 38%"], ["Active", "28.6 GB"], ["Wired", "9.4 GB"], ["Compressed", "20.2 GB"]]) + stats([["Available", "10.5 GB"], ["Swap used", "2.1 GB"], ["Swap-outs", "0 pages/s"]]) + "<h4>Apps and agents</h4>" +
+        rows([["Google Chrome", "4.1 GB", "6 processes"], ["Claude Code", "2.9 GB", "api"], ["Safari", "1.6 GB"], ["iTerm2", "682 MB"], ["Claude Code", "639 MB", "billing"], ["Other apps", "18.7 GB"]]),
+    },
+    Network: {
+      styles: ["Throughput", "Links", "Processes"], h: 64, top: () => title("Network", v("down"), `${v("up")} · all links · default route Ethernet (en13)`),
+      graph: (s) => [() => mirror(dn, un, 64, "↓ 12.7 MB/s", "↑ 1.2 MB/s"), () => lanes([["Wi-Fi", "↓ 2.0 KB/s", `<path d="${half((q) => 0.03 + 0.2 * burst(q, 6.1, 12), -1)}" fill="${BLUE}"/>`], ["Ethernet", "↓ " + VALUES.ethDown, `<path d="${half(dn, -1)}" fill="${BLUE}"/><path d="${half(un, 1)}" fill="${GRAY}"/>`]], 29),
+        () => [["Safari", 31.6, 8.2, "↓ 31.6 KB/s"], ["node", 12.4, 3.1, "↓ 12.4 KB/s"], ["claude 2.1.335", 0.9, 6.1, "↑ 6.1 KB/s"]].map(([t, a, b, x]) => `<div class="traffic"><span>${t}</span><span><i style="width:${a / 0.398}%;background:${BLUE}"></i><i style="width:${b / 0.398}%;background:${GRAY}"></i></span><span>${x}</span></div>`).join("")][s](),
+      keys: () => updown, from: (s) => (s === 2 ? "" : "−14 min"),
+      rest: (s) => stats([["Received", "51.9 GB"], ["Sent", "19.4 GB"], ["Peak ↓", "12.7 MB/s"], ["Peak ↑", "1.2 MB/s"]]) + (s === 1 ? "" : pairs(["Links", "Down", "Up"], [["Wi-Fi (en0)", "2.0 KB/s", "200 B/s"], ["Ethernet (en13)", v("ethDown"), v("ethUp")]])) +
+        (s === 2 ? "" : pairs(["Processes at " + opened, "Down", "Up"], [["Safari", "31.6 KB/s", "8.2 KB/s"], ["node <small>api</small>", "12.4 KB/s", "3.1 KB/s"], ["claude 2.1.335 <small>billing</small>", "895 B/s", "6.1 KB/s"], ["Everything else", "37.3 KB/s", "2.7 KB/s"], ["<b>Total</b>", "82.2 KB/s", "20.1 KB/s"]])) +
+        pairs(["Open to other machines", "Ports"], [["rapportd", "63118, 50243, 50244"], ["ControlCenter", "7000, 5000"], ["node <small>api</small>", "5173"]], `<p class="hush">Firewall off · at ${opened} · 53 more listen only on this Mac</p>`),
+    },
+    "Disk Space": {
+      styles: ["Activity", "Reads &amp; Writes", "Folders"], h: 64, top: (s) => title("Disk Space", "61.6 GB free", "of 995 GB on Macintosh HD") + (s === 2 ? "" : '<div class="full"><i></i></div><div class="between sub"><span>933 GB used</span><span>94% full</span></div>'),
+      graph: (s) => [() => mirror(reads, writes, 64, "Reads 41.3 MB/s", "Writes 9.8 MB/s"), () => lanes([["Reads", VALUES.reads, trace(wave(reads))], ["Writes", VALUES.writes, tinted(wave(writes), GRAY)]], 29),
+        () => `<div class="fold">${FOLDERS.map(([, n, a]) => `<i style="flex:${n};background:${BLUE};opacity:${a}"></i>`).join("")}<i style="flex:773;background:${GRAY}"></i><i style="flex:61.6"></i></div><div class="names2">${[...FOLDERS.map(([t, n, a]) => [t, n.toFixed(1) + " GB", `background:${BLUE};opacity:${a}`]), ["Everything else", "773 GB", "background:" + GRAY], ["Free", "61.6 GB", "box-shadow:inset 0 0 0 1px " + GRAY]].map(([t, x, c]) => `<span><i style="${c}"></i>${t}<b>${x}</b></span>`).join("")}</div>`][s](),
+      keys: (s) => [[["Reads", BLUE], ["Writes", GRAY]], [], null][s], rest: () => stats([["Reads", v("reads")], ["Writes", v("writes")]]),
+    },
+  };
+  const TABS = [["Power", "Power", v("macW")], ["Agents", "Agents", "4"], ["CPU", "CPU", v("cpu0")], ["Memory", "Memory", "58.2 GB"], ["Network", "Network", v("down")], ["Disk Space", "Disk", "61.6 GB free"], ["Wish", "Wish", ICONS.wand]];
+  const READOUTS = {
+    Power: () => [ICONS.bolt, VALUES.macW], Agents: () => [ICONS.terminal, "4"], Memory: () => [ICONS.memory, "58.2 GB"], "Disk Space": () => [ICONS.disk, "61.6 GB"],
+    CPU: () => [`<svg class="cores" viewBox="0 0 48 12" aria-hidden="true"><path fill-opacity=".25" d="M0 0h48v12H0z"/><path d="${cpu.L.map((r, c) => { const h = Math.max(1, Math.round(r[M - 1] * 12)); return `M${c * 3} 12v-${h}h2v${h}z`; }).join("")}"/></svg>`, VALUES.cpu0],
+    Network: () => ['<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M8.500 12h.01M12 12h.01M15.500 12h.01"/></svg>', `<span class="rate">${VALUES.down}<br>${VALUES.up}</span>`],
+  };
+  const chosen = {}, GLANCE_FLOW = [["Performance", 0, 108, 12, 6, "#4A80F5"], ["Efficiency", 116, 62, 4, 4, GREEN], ["GPU", 186, 42, 1, 1, GRAY]];
+  let pins = ["battery", "Power", "CPU", "Network"], tab = "CPU", from = null, opened = "", paintFlow = null, offer = "", made = null;
+
+  function renderPins() {
+    if ([...pinned.children].map((b) => b.dataset.key).join() !== pins.join()) pinned.replaceChildren(...pins.map((key) => {
+      const b = pinned.querySelector(`[data-key="${key}"]`) || el(`<button type="button" aria-haspopup="dialog" aria-expanded="false" data-key="${key}"></button>`);
+      return b;
+    }));
+    for (const b of pinned.children) {
+      const key = b.dataset.key, [mark, value] = GAUGES[key] ? [ICONS[GAUGES[key][3]], GAUGES[key][1]] : READOUTS[key]();
+      b.innerHTML = mark + (key === "CPU" ? `<b class="wide-value">${value}</b>` : key === "Network" ? value : `<b>${value}</b>`);
+      b.setAttribute("aria-label", (GAUGES[key]?.[0] || key) + " " + value.replace(/<[^>]+>/g, " ").trim());
+    }
+  }
+  function mount() {
+    const s = chosen[tab] || 0, view = VIEWS[tab], gauge = GAUGES[tab], name = gauge?.[0] || tab;
+    const body = gauge ? title(gauge[0], gauge[1], gauge[2]) + `<div class="graph" style="min-height:56px">${real(tab, 56)}</div>`
+      : tab === "Wish" ? `<label class="field">${ICONS.wand}<input type="text" placeholder="What do you wish you could see?" aria-label="Your wish" autocomplete="off" spellcheck="false" maxlength="90"></label><div id="offer"></div>`
+      : view.top(s) + (view.styles.length ? `<div class="styles" role="group" aria-label="Graph style">${view.styles.map((t, i) => `<button type="button" data-style="${i}" aria-pressed="${i === s}">${t}</button>`).join("")}</div>` : "") +
+        `<div class="graph" style="min-height:${view.h}px"></div>` + (view.keys(s) ? `<div class="keys"><span>${view.from ? view.from(s) : "−14 min"}</span><span>${view.keys(s).map(([t, c]) => `<span>${c ? `<i style="background:${c}"></i>` : ""}${t}</span>`).join("")}</span><span>${view.from?.(s) === "" ? "" : "now"}</span></div>` : "") + view.rest(s);
+    glance.innerHTML = `<div class="tabs"><div>${TABS.map(([key, t, x]) => `<button type="button" data-tab="${key}"${key === tab ? ' class="on" aria-current="true"' : ""}>${t}<b>${x}</b></button>`).join("")}</div></div><div class="in">${body}</div>` +
+      `<div class="in menu">${tab !== "Wish" && !pins.includes(tab) ? `<button type="button" data-do="pin">Show ${name} in Menu Bar</button>` : ""}<a href="#history" data-do="close">Open GaugeMage</a><span class="dim" aria-disabled="true">Settings…</span><button type="button" data-do="close" class="between">Quit GaugeMage<span class="sub">Demo data</span></button></div>`;
+    paintFlow = null;
+    if (tab === "Power") { const [names, shape, cores] = $(".mini", glance).children; paintFlow = makeFlow(names, shape, cores, GLANCE_FLOW, range(6).map(() => 38), 3.5, "less"); }
+    if (tab === "Wish") renderOffer();
+    renderGlance();
+    const strip = $(".tabs", glance), on = $(".on", strip);
+    if (on) strip.scrollLeft = on.offsetLeft + on.offsetWidth - strip.clientWidth;
+  }
+  function renderGlance() {
+    renderPins();
+    if (glance.hidden) return;
+    const view = VIEWS[tab], graph = $(".graph", glance);
+    if (view) graph.innerHTML = view.graph(chosen[tab] || 0);
+    if (paintFlow) { const all = powerRows(), rest = all.slice(5); paintFlow([...all.slice(0, 5), ["Everything else", "784 processes", ...[2, 3, 4].map((c) => rest.reduce((s, r) => s + r[c], 0))]]); }
+    for (const x of $$("[data-v]", glance)) x.textContent = VALUES[x.dataset.v];
+  }
+
+  // The wish tab. Readings become gauges at once. Anything else needs the visitor's own agent, so the page says so.
+  const wishRow = (act, mark, t, x) => `<button type="button" class="idea" ${act}>${ICONS[mark]}<span>${t}</span><span>${x}</span></button>`;
+  const ask = (t, long) => wishRow(`data-ask="${safe(t)}"`, "wand", long ? `Ask Claude Code for “${safe(t)}”` : safe(t), "New spell");
+  function renderOffer() {
+    const words = offer.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(the|that|and|how|many|much|what|are|for|see|all|per|with|can)$/.test(w));
+    const live = Object.entries(GAUGES).filter(([, g]) => g[5]), idea = ([key, g]) => wishRow(`data-made="${key}"`, g[3], g[5], g[1]);
+    const book = ["battery", "ept", ...pins.filter((p) => GAUGES[p]?.[5])];
+    $("input", glance).value = offer;
+    $("#offer").innerHTML = made?.asked ? `<div class="stage"><h4>${safe(made.asked)}</h4><p>On your Mac, Claude Code writes this spell. You read it first, and it runs only if you cast it.</p></div><div class="between acts"><a class="go" href="#install" data-do="close">Install GaugeMage</a><button type="button" data-do="undo">Undo</button></div>`
+      : made ? `<div class="stage"><h4>${GAUGES[made.key][0]}</h4><div><b>${GAUGES[made.key][1]}</b>${real(made.key, 44)}</div></div><div class="between acts"><label><input type="checkbox" data-show ${pins.includes(made.key) ? "checked" : ""}>Show in Menu Bar</label><button type="button" data-do="undo">Undo</button></div>`
+      : offer.trim() ? live.filter(([, g]) => words.some((w) => (g[0] + " " + g[5]).toLowerCase().includes(w))).slice(0, 5).map(idea).join("") + ask(offer.trim(), true)
+      : `<p class="say">Say it in your own words. If GaugeMage cannot measure it yet, Claude Code writes a spell that can.</p><h4>Your spellbook</h4>${book.map((key) => wishRow(`data-tab="${key}"`, GAUGES[key][3], GAUGES[key][0], GAUGES[key][1])).join("")}<h4>Live on this Mac</h4>${live.filter(([key]) => !book.includes(key)).slice(0, 3).map(idea).join("")}<h4>Or anything else, written by Claude Code</h4>${DREAMS.map((t) => ask(t)).join("")}`;
+  }
+  function hide(focus) {
+    glance.hidden = true;
+    const b = from;
+    from = null;
+    for (const x of pinned.children) x.setAttribute("aria-expanded", "false");
+    if (focus) b?.focus();
+  }
+  function place() { const left = from.getBoundingClientRect().left; glance.style.left = Math.max(6, Math.min(left, bar.clientWidth - glance.offsetWidth - 6)) + "px"; }
+  pinned.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const same = from === b;
+    if (from) hide();
+    if (same) return;
+    $("#hint")?.remove();
+    from = b; tab = b.dataset.key; made = null; offer = "";
+    opened = new Date().toTimeString().slice(0, 8);
+    glance.hidden = false;
+    b.setAttribute("aria-expanded", "true");
+    mount();
+    place();
+    glance.scrollTop = 0;
+  });
+  glance.addEventListener("click", (e) => {
+    const b = e.target.closest("button, a, [data-show]");
+    if (!b) return;
+    const d = b.dataset, again = (sel) => $(sel, glance)?.focus({ preventScroll: true });
+    if (d.tab) { tab = d.tab; made = null; offer = ""; mount(); again(`[data-tab="${d.tab}"]`); }
+    else if (d.style) { chosen[tab] = Number(d.style); mount(); again(`[data-style="${d.style}"]`); }
+    else if (d.made) { made = { key: d.made }; offer = GAUGES[d.made][5]; renderOffer(); again("[data-show]"); }
+    else if (d.ask) { made = { asked: d.ask }; offer = d.ask; renderOffer(); again(".go"); }
+    else if (d.show !== undefined) { pins = pins.filter((p) => p !== made.key).concat(b.checked ? made.key : []); renderPins(); }
+    else if (d.do === "undo") { pins = pins.filter((p) => p !== made.key); made = null; offer = ""; renderOffer(); renderPins(); again("input"); }
+    else if (d.do === "pin") { pins = [...pins, tab]; mount(); again("[data-do=close]"); }
+    else if (d.do === "move") move.click();
+    else if (d.do === "close") hide(b.tagName === "BUTTON");
+  });
+  glance.addEventListener("input", (e) => { if (e.target.type === "text") { offer = e.target.value; made = null; const at = e.target.selectionStart; renderOffer(); e.target.setSelectionRange(at, at); } });
+  glance.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.type === "text" && offer.trim()) $("#offer .idea")?.click(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && from) hide(true); });
+  addEventListener("pointerdown", (e) => { if (from && !bar.contains(e.target)) hide(); });
+  addEventListener("resize", () => { if (from) place(); });
+  const tick = () => { const d = new Date(); $("#clock").textContent = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", "") + "  " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); };
+  tick();
+  setInterval(tick, 5000);
+
+  for (const [key, text] of [["moveT", "render uses 10 W"], ["moveD", "on the performance cores"], ["moveB", "Move to Efficiency"]]) set(key, text);
   pick(0);
   renderPower();
   go(PEAK);
