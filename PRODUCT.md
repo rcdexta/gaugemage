@@ -24,7 +24,7 @@ GaugeMage connects machine load to agent runs. For each Claude Code or Codex run
 
 - The user works in a terminal or editor with one or more agent sessions open, often beside a build.
 - The menu bar shows CPU and Network by default. The user adds Power, Agents, Memory, Disk Space and saved gauges. A click on a readout opens that readout's own view.
-- A separate recorder process samples every two seconds and writes hourly JSON Lines files. The inspector holds 15 minutes in memory. The journal keeps about 24 hours.
+- A separate recorder process samples every two seconds and writes hourly JSON Lines files. The inspector holds 15 minutes in memory. The journal keeps the current hour and the hour before it.
 - A wish is what the user types. A spell is the short script that the user's signed-in Claude Code or Codex CLI writes for it. A gauge is the live result, stored as a JSON recipe. The Spellbook is the list of saved gauges. If GaugeMage already measures the wish, no agent is asked. The first ideas join Apple silicon (watts, instructions, unified memory, cores) with agent work (tokens, context, cache).
 
 ## Capabilities and Constraints

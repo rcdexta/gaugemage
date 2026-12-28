@@ -2,6 +2,8 @@
 
 GaugeMage is a native Swift menu bar monitor for Apple Silicon Macs running macOS 14 or later. It shows where the power of the Mac goes: which agent, app or command uses it, and which cores do the work. It also measures CPU, GPU, memory, network, and disk, and it finds the Claude Code and Codex sessions that run on the Mac. For everything else, [make a wish](#make-a-wish): say what you want to see, and GaugeMage makes a live gauge for it. The app and recorder are written in Swift. SwiftUI and AppKit power the interface, with a small C bridge for low-level macOS counters.
 
+![Three GaugeMage panels: a wish with its ideas, the power of the Mac by agent and app, and the list of agent sessions](docs/panels.png)
+
 CPU and Network are in the menu bar on first launch. Click a readout to open its own view in the glance panel, with the current reading, recent history, and the top processes. Click it again to close the panel. To add another readout, right-click the menu bar item and choose it under **Show in Menu Bar**, or choose **Show Power in Menu Bar** in the Power view of the panel. Choose **Open GaugeMage** for the window. The window has a sidebar of signals and saved gauges, tracks on one shared 15-minute time axis, and a sortable table for the selected signal. Drag on any track to move every track and the table to that sample. Press ⌘[ or ⌘] to step one sample, and ⇧⌘→ to return to live readings. The window subtitle reports the most pressing measured condition at the selected time. Disk Space shows startup storage capacity, free-space history, and disk throughput.
 
 The CPU pane draws every CPU core as a lane in one track, grouped by cluster, above total CPU, GPU load, recorder delay, and thermal state. Its table ranks measured processes and names the agent run that owns each one. Missing samples leave gaps. Supported Apple Silicon counters supply each cluster’s active-time average clock speed in the summary bar. The CPU menu bar item shows one live bar per core by default. Settings also offers cluster load and total CPU history.
@@ -45,6 +47,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
 ## Power
+
+![The Power pane: watts flow from agents, apps and macOS to the performance cores, the efficiency cores and the GPU](docs/power.png)
 
 The Power pane draws the watts of the Mac as a flow. Agents, apps and commands are on the left, and the performance cores, the efficiency cores and the GPU are on the right. The width of a ribbon shows watts. Each dot is a fixed number of instructions, shown under the flow. No part of this needs root access.
 
@@ -123,7 +127,7 @@ Recipes support host and named-process CPU, power of the Mac and of named apps a
 
 ## Recording
 
-A separate process samples every two seconds and writes hourly JSON Lines files in `~/Library/Application Support/GaugeMage/History`. Each sample also records the agent runs and their states. The window keeps fifteen minutes in memory. The journal retains roughly one day. Network totals combine active physical links, including simultaneous Wi-Fi and Ethernet. The menu bar icon and the Network pane’s default route follow the macOS primary interface (IPv4, falling back to IPv6). The Network pane draws each link as its own track with its BSD device name and rates. A newly connected adapter establishes its own counter baseline. VPN tunnels and software bridges share their underlying ports’ measurements. Per-process network accounting uses a separate, slower collector. CPU percentages use the capacity of the entire Mac as their denominator.
+A separate process samples every two seconds and writes hourly JSON Lines files in `~/Library/Application Support/GaugeMage/History`. Each sample also records the agent runs and their states. The window keeps fifteen minutes in memory. The journal keeps the current hour and the hour before it. Network totals combine active physical links, including simultaneous Wi-Fi and Ethernet. The menu bar icon and the Network pane’s default route follow the macOS primary interface (IPv4, falling back to IPv6). The Network pane draws each link as its own track with its BSD device name and rates. A newly connected adapter establishes its own counter baseline. VPN tunnels and software bridges share their underlying ports’ measurements. Per-process network accounting uses a separate, slower collector. CPU percentages use the capacity of the entire Mac as their denominator.
 
 The recorder can continue when the UI stalls and macOS still schedules it. After a kernel halt or power loss, only records already written to disk survive. Normal app quit stops the recorder.
 
