@@ -266,11 +266,12 @@
 
   // ── The menu bar of the Mac, and the panel that hangs from it. Views, labels and graph styles follow Glance.swift.
   const bar = $("#menubar"), pinned = $("#pins"), glance = $("#glance"), GRAY = "#98989D", BLUE = "#5A93FF", GREEN = "#62C554";
-  const icon = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  // An icon is cropped to its drawing, from x to x + w, so each one sits equally close to its number.
+  const icon = (d, x = 2, w = 20) => `<svg class="ic" viewBox="${x} 0 ${w} 24" aria-hidden="true">${d}</svg>`;
   const ICONS = {
-    wand: icon('<path d="M10 10L20.5 20.5M8.2 8.2l1.8 1.8M5 2.5v3M3.5 4h3M14 3v3M12.5 4.5h3M4 12v3M2.5 13.5h3"/>'), bolt: icon('<path fill="currentColor" d="M13.5 2.5L5 13.5h6L10 21.5l8.5-11h-6z"/>'),
-    chip: icon('<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'), memory: icon('<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 17v3M11 17v3M15 17v3M19 17v3M7 10v4M11 10v4M15 10v4"/>'),
-    terminal: icon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>'), disk: icon('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l3-8h8l3 8M7 16.5h.01"/>'), glass: icon('<path d="M6 3h12M6 21h12M7.5 3c0 5 4.5 6 4.500 9s-4.500 4-4.500 9M16.500 3c0 5-4.500 6-4.500 9s4.500 4 4.500 9"/>'),
+    wand: icon('<path d="M10 10L20.5 20.5M8.2 8.2l1.8 1.8M5 2.5v3M3.5 4h3M14 3v3M12.5 4.5h3M4 12v3M2.5 13.5h3"/>'), bolt: icon('<path fill="currentColor" d="M13.5 2.5L5 13.5h6L10 21.5l8.5-11h-6z"/>', 4, 15.5),
+    chip: icon('<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 1, 22), memory: icon('<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 17v3M11 17v3M15 17v3M19 17v3M7 10v4M11 10v4M15 10v4"/>'),
+    terminal: icon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>'), disk: icon('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l3-8h8l3 8M7 16.5h.01"/>'), glass: icon('<path d="M6 3h12M6 21h12M7.5 3c0 5 4.5 6 4.500 9s-4.500 4-4.500 9M16.500 3c0 5-4.500 6-4.500 9s4.500 4 4.500 9"/>', 5, 14),
     leaf: icon('<path d="M4 5c7-2.500 16 0 15 9-4.500 6-15 4-15-9zM9 9.500c4 1.500 8 5 11.500 10.500"/>'),
   };
   // Gauges from wishes, with the real values of the chip section. The battery trace is the inverse of 5 minutes of agent watts.
@@ -359,7 +360,7 @@
   const READOUTS = {
     Power: () => [ICONS.bolt, VALUES.macW], Agents: () => [ICONS.terminal, "4"], Memory: () => [ICONS.memory, "58.2 GB"], "Disk Space": () => [ICONS.disk, "61.6 GB"],
     CPU: () => [`<svg class="cores" viewBox="0 0 48 12" aria-hidden="true"><path fill-opacity=".25" d="M0 0h48v12H0z"/><path d="${cpu.L.map((r, c) => { const h = Math.max(1, Math.round(r[M - 1] * 12)); return `M${c * 3} 12v-${h}h2v${h}z`; }).join("")}"/></svg>`, VALUES.cpu0],
-    Network: () => ['<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M8.500 12h.01M12 12h.01M15.500 12h.01"/></svg>', `<span class="rate">${VALUES.down}<br>${VALUES.up}</span>`],
+    Network: () => ['<svg class="ic" viewBox="2 0 20 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M8.500 12h.01M12 12h.01M15.500 12h.01"/></svg>', `<span class="rate">${VALUES.down}<br>${VALUES.up}</span>`],
   };
   const chosen = {}, GLANCE_FLOW = [["Performance", 0, 108, 12, 6, "#4A80F5"], ["Efficiency", 116, 62, 4, 4, GREEN], ["GPU", 186, 42, 1, 1, GRAY]];
   let pins = ["battery", "Power", "CPU", "Network"], tab = "CPU", from = null, opened = "", paintFlow = null, offer = "", made = null;
