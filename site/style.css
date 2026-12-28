@@ -43,9 +43,10 @@ h2 { font-size: clamp(38px, 5.6vw, 76px); line-height: 1; letter-spacing: -.04em
 #pins [aria-expanded="true"] { background: rgba(255, 255, 255, .2); }
 #pins button:focus-visible { outline-offset: -2px; }
 .ic { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.cores { width: 48px; height: 13px; fill: currentColor; }
-#pins .wide-value { min-width: 31px; text-align: right; }
-.rate { min-width: 66px; font-size: 10.5px; line-height: 12px; font-weight: 700; text-align: right; }
+#pins .ic { width: auto; }
+.cores { flex: none; width: 48px; height: 13px; fill: currentColor; }
+#pins .wide-value { min-width: 26px; text-align: left; }
+.rate { min-width: 56px; font-size: 10.5px; line-height: 12px; font-weight: 700; text-align: left; }
 #clock { padding: 0 8px; white-space: pre; }
 .glance { position: absolute; top: calc(100% + 5px); width: min(440px, calc(100vw - 12px)); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 0 8px; border-radius: 12px; font-size: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 28px 60px -12px rgba(0, 0, 0, .6); }
 .glance[hidden] { display: none; }

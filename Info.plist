@@ -6,8 +6,8 @@
 <key>CFBundleExecutable</key><string>GaugeMage</string>
 <key>CFBundleIconFile</key><string>GaugeMage.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>14</string>
-<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleShortVersionString</key><string>0.4.1</string>
 <key>GaugeMageUpdateKey</key><string>daxgHcJ368zgVAfBpSMyCszxaqEAdCaoANMnznffT8s=</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>

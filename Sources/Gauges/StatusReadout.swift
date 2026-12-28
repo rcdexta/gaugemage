@@ -6,6 +6,9 @@ enum StatusReadout {
   private static let cpuFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
   private static let rateFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
 
+  /// The space between a chart or a symbol and its number.
+  private static let markGap: CGFloat = 4
+
   private static func line(_ text: String, _ font: NSFont) -> CTLine {
     CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
   }
@@ -25,12 +28,14 @@ enum StatusReadout {
   }
   static func cpu(_ title: String, points: [Double], style: String, coreCount: Int) -> NSImage {
     let digits = line(title, cpuFont)
-    let w = width(line("· 100%", cpuFont))
+    // The number starts right after the chart. The room is for two digits, so only 100% or an overdue
+    // recorder widens the item.
+    let w = max(width(line("00%", cpuFont)), width(digits))
     let perCore = style != "History"
     let chartWidth: CGFloat =
       style == "Clusters" ? 18 : perCore ? CGFloat(coreCount) * 3 : 28
     let pitch = chartWidth / CGFloat(perCore ? max(1, points.count) : 20)
-    return image(chartWidth + 3 + w) { ctx in
+    return image(chartWidth + markGap + w) { ctx in
       ctx.setFillColor(NSColor.black.withAlphaComponent(0.22).cgColor)
       ctx.fill(CGRect(x: 0, y: 4, width: chartWidth, height: 12))
       ctx.setFillColor(NSColor.black.cgColor)
@@ -41,7 +46,7 @@ enum StatusReadout {
             width: style == "Cores" ? max(1, pitch - 1) : max(pitch * 0.68, 0.3), height: max(1, (min(100, max(0, v)) * 0.12).rounded())))
       }
       ctx.textPosition = CGPoint(
-        x: chartWidth + 3 + w - width(digits), y: (10 - cpuFont.capHeight / 2).rounded(.down))
+        x: chartWidth + markGap, y: (10 - cpuFont.capHeight / 2).rounded(.down))
       CTLineDraw(digits, ctx)
     }
   }
@@ -52,8 +57,12 @@ enum StatusReadout {
   static func symbolText(_ symbol: String?, _ text: String, tint: NSColor? = nil) -> NSImage {
     let plain = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
     let icon = tint.flatMap { plain?.withSymbolConfiguration(.init(paletteColors: [$0])) } ?? plain
-    let iconWidth: CGFloat = icon == nil ? 0 : 16
-    let gap: CGFloat = icon != nil && !text.isEmpty ? 4 : 0
+    // The symbol's own width, so a narrow bolt sits as close to its number as a wide memory chip.
+    let scale = icon.map { min(15 / $0.size.width, 15 / $0.size.height) } ?? 0
+    let iconSize = icon.map { CGSize(width: $0.size.width * scale, height: $0.size.height * scale) } ?? .zero
+    let iconWidth = ceil(iconSize.width)
+    // A symbol image has about a point of empty edge.
+    let gap: CGFloat = icon != nil && !text.isEmpty ? markGap - 1 : 0
     let label = line(text, textFont)
     let image = NSImage(
       size: NSSize(width: max(1, iconWidth + gap + (text.isEmpty ? 0 : width(label))), height: 20),
@@ -61,10 +70,7 @@ enum StatusReadout {
     ) { _ in
       guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
       if let icon {
-        let scale = min(15 / icon.size.width, 15 / icon.size.height)
-        let size = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
-        icon.draw(
-          in: NSRect(x: (16 - size.width) / 2, y: 10 - size.height / 2, width: size.width, height: size.height))
+        icon.draw(in: NSRect(origin: CGPoint(x: 0, y: 10 - iconSize.height / 2), size: iconSize))
       }
       if !text.isEmpty {
         ctx.textMatrix = .identity

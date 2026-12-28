@@ -61,8 +61,9 @@ final class ChipMeterTests: XCTestCase {
       func width(_ label: String, _ values: [Double]) -> CGFloat {
         StatusReadout.cpu(label, points: values, style: style, coreCount: 16).size.width
       }
-      XCTAssertEqual(width("9%", [9]), width("· 100%", [100]))
-      XCTAssertEqual(width("…", []), width("100%", [100]))
+      XCTAssertEqual(width("9%", [9]), width("99%", [99]))
+      XCTAssertEqual(width("…", []), width("99%", [99]))
+      XCTAssertLessThan(width("99%", [99]), width("100%", [100]))
     }
     let idle = StatusReadout.network(down: "840 B/s", up: "—", symbol: nil, stale: true)
     let busy = StatusReadout.network(
